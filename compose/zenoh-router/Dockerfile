@@ -20,7 +20,7 @@
 # Set EFDI_ZENOH_KX_PQ_ONLY=true only when every peer of this router runs a patched zenohd: it refuses classical peers on every link.
 # The source is the GitHub tag archive, pinned by SHA-256 (its tree is the one of commit cc839802639e3b7ebea50990f7a819fe8990b0fe).
 # Byte-identical copies: EFDI-RouterIN and EFDI-RouterOUT docker/zenoh/, EFDI-Gateway and EFDI-Edge compose/zenoh-router/.
-FROM rust:1.97.1-slim-trixie@sha256:8e8cf8f7fd54a2d23d5a743b3a03f56e26b6c774276c33fa0595111704ebb15c AS build
+FROM rust:1.100.1-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS build
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && rm -rf /var/lib/apt/lists/*
 ARG ZENOH_TAG=1.10.2
 ARG ZENOH_SHA256=45515fb64f6aaa0080521d2ea31362f13fc81302ce4f490659c5c3af84e45bd5
