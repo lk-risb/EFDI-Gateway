@@ -1,0 +1,57 @@
+# Non-secret settings for every gateway. Neutral defaults: put your site's values in a file beside this one that sorts after it
+# (for example site.yml); Ansible reads the files of this directory in lexicographical order, so the later file wins.
+efdi_repo_url: https://github.com/lk-risb/EFDI-Gateway.git
+efdi_repo_version: main                        # a signed tag when releases exist
+efdi_user_home: "/home/{{ ansible_user }}"
+efdi_repo_dir: /gateway                            # named after the role
+efdi_state_dir: /gateway/state
+efdi_install_mode: production                  # production | testing (testing makes self-signed certificates and no fabric)
+efdi_reinstall: false                          # true runs install.sh again on a machine that has one
+efdi_namespace_prefix: xx/org/unit             # the data root prefix of this gateway (<country>/<org path>)
+efdi_code_from: repository                     # workstation: send this checkout as a git bundle; the machine needs no repository access or token
+efdi_source_dir: "{{ playbook_dir }}/../.."        # the checkout these playbooks are in
+efdi_admin_password_file: /root/gateway-admin-password     # made on a first install when the vault gives no password
+# A new gateway is connected to nothing. Name what one host may be connected to: fabric, swarm, peers, sync, tak, sitaware.
+efdi_connect: []
+# With "tak" or "sitaware" in efdi_connect: efdi_tak_host, efdi_sitaware_url. The others are set in the console.
+# efdi_step_ca_url: https://ca1.example.org:9000      # only named in the "certificate missing" line
+
+# A gateway on its own: efdi_overlay none (no mesh VPN) and efdi_certificate own (a CA made on the gateway, docs/17-on-its-own.md).
+efdi_overlay: netbird                          # netbird | none
+efdi_certificate: later                        # later | own
+# efdi_certificate_names: [192.0.2.5, gateway.example.org]      # what other routers dial; without it ansible_host
+
+netbird_management_url: https://netbird.example.org          # your NetBird management URL
+
+# Ports and firewall. The role never changes a firewall unless this is true; if you turn it on, check the allow-list first (a wrong rule cuts you off).
+gateway_manage_firewall: false
+gateway_firewall_allow_tcp: [22, 443, 1414, 7447, 7448, 7449, 8088]
+gateway_firewall_allow_from_netbird: true
+
+base_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - git
+  - sudo
+  - openssl
+  - jq
+  - chrony
+  - python3
+  - python3-venv
+  - python3-debian            # for the apt source tasks
+  - rsync
+  - unzip
+  - build-essential          # the installer builds the mgrs Python package from source
+  - python3-dev
+
+# The gateway as Ansible control node (playbooks/control-node.yml)
+control_user: efdi-ansible
+control_home: /opt/efdi-ansible
+control_ansible_core_version: "2.18.*"          # pinned range of ansible-core in the control venv
+control_edge_repo_url: https://github.com/lk-risb/EFDI-Edge.git
+control_edge_repo_version: main
+
+# A full apt upgrade on every playbook run is off: the OS is patched by unattended security upgrades (gateway_base) and, on request, by
+# `-e gateway_os_full_upgrade=true`. Reboots are yours (maintenance window).
+gateway_os_full_upgrade: false

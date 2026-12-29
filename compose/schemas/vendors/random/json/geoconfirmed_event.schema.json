@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/json/geoconfirmed_event.schema.json",
+  "title": "GeoConfirmed geolocated event",
+  "description": "Published BY bridges/vendors/geoconfirmed/geoconfirmed_bridge.py every GC_POLL_S for each placemark of the Ukraine conflict of the last GC_DAYS days. Data: GeoConfirmed (geoconfirmed.org), volunteer geolocation of conflict footage; every record credits it. The position is the geolocated place. A placemark that leaves the window is retracted with a one-shot {uid, type, _delete: true} tombstone.",
+  "x-efdi-topic": "{TOPIC_ROOT}/land/geoconfirmed/event/{hostile|friendly|neutral|unknown}/incident/event/{uid}/tracks/v1",
+  "x-efdi-producer": "bridges/vendors/geoconfirmed/geoconfirmed_bridge.py",
+  "x-efdi-consumer": "layers/vendors/tak/tak_layer.py, layers/vendors/sitaware/sitaware_layer.py",
+  "type": "object",
+  "required": ["_src", "_ts", "uid", "type", "callsign", "lat_deg", "lon_deg", "remarks"],
+  "properties": {
+    "_src": {"const": "geoconfirmed.org"},
+    "_ts": {"type": "number"},
+    "uid": {"type": "string", "description": "GC-<first 12 hex characters of the placemark id>."},
+    "type": {"const": "event"},
+    "callsign": {"type": "string", "description": "'<kind of event> <dd Mon>'."},
+    "lat_deg": {"type": "number"},
+    "lon_deg": {"type": "number"},
+    "target_type": {"const": "event"},
+    "position_uncertainty_m": {"type": "number"},
+    "stale_s": {"type": "number"},
+    "faction": {"type": "string", "description": "The placemark's faction, e.g. 'Russia (UKR)'. The topic's side is who struck, read from the kind of event: striker kinds (shelling, drones and missiles in use, killed civilians) take the faction's side, victim kinds (destroyed or damaged equipment, casualties) the opposite side, other kinds the faction's own side (neutral for civilians). Ukraine and NATO are friendly, Russia, Belarus and North Korea hostile."},
+    "role": {"enum": ["striker", "victim", "other"], "description": "striker: the faction struck; victim: the faction was struck, so the side is inferred as the other one; other: not a strike."},
+    "event_date": {"type": "string", "description": "YYYY-MM-DD."},
+    "remarks": {"type": "string", "description": "The full kind of event, the faction, the placemark id and the credit line."}
+  }
+}

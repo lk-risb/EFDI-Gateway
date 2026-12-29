@@ -1,0 +1,15 @@
+EFDI-Gateway
+Copyright 2026 lk-risb
+
+Licensed under the EUPL, version 1.2. See LICENSE.
+
+Third-party material in this repository, under its own license (Apache License 2.0: LICENSES/Apache-2.0.txt):
+
+  * The submodule transformer/ has its own NOTICE (SAPIENT schema, APP-6(D) names, ASTERIX specifications)
+
+  * Patches to Eclipse Zenoh
+    compose/zenoh-router/patches/
+    Changes to files of https://github.com/eclipse-zenoh/zenoh, Eclipse Public License 2.0 or Apache License 2.0
+
+  * tests/check-images-public.sh, examples/zenoh-router.json5.tmpl
+    Began as files of a partner project under the Apache License 2.0

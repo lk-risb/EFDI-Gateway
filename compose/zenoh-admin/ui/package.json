@@ -1,0 +1,48 @@
+{
+  "name": "zenoh-admin-ui",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@11.9.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "type-check": "tsc -p tsconfig.app.json --noEmit",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "test": "node --test 'src/lib/*.test.ts' && playwright test",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@tanstack/react-router": "^1.133.22",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.552.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.3.1",
+    "tailwindcss": "^4.1.16",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.1.16",
+    "@tanstack/router-plugin": "^1.133.22",
+    "@types/node": "^24.0.0",
+    "@types/react": "18.2.79",
+    "@types/react-dom": "18.2.25",
+    "@vitejs/plugin-react": "5.0.4",
+    "eslint": "^10.11.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.12.0",
+    "prettier": "^3.9.9",
+    "typescript": "5.4.5",
+    "typescript-eslint": "^8.70.1",
+    "vite": "6.4.6"
+  }
+}

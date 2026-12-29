@@ -1,0 +1,10 @@
+# Copy to inventory/hosts.yml (git-ignored) and edit. One line per gateway. The name is the machine's hostname and its NetBird peer name.
+# On the gateway itself (control node) the edge and -inter groups are generated: `efdi-inventory` writes them from the NetBird peer list.
+all:
+  children:
+    gateways:
+      vars:
+        ansible_user: debian               # a user with sudo
+      hosts:
+        gateway:
+          ansible_host: 192.0.2.5       # as you reach it for the first install (LAN or NetBird)

@@ -1,0 +1,30 @@
+# Stand up (or re-run on) a gateway: system, NetBird, Docker, EFDI-Gateway, health check. Idempotent.
+#   ansible-playbook playbooks/gateway.yml --ask-vault-pass
+#   ansible-playbook playbooks/gateway.yml --check --diff
+- name: Stand up gateways
+  hosts: gateways
+  serial: 1                       # one gateway at a time (a pair must never be rebuilt together)
+  pre_tasks:
+    - name: Is a gateway installed here?
+      ansible.builtin.stat:
+        path: "{{ efdi_repo_dir }}/compose/.env"
+      register: efdi_in_place
+
+    - name: Check mode on a new machine
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} is reachable and has no gateway. Check mode cannot go further: the packages are not there yet.
+          A real run installs the system packages, NetBird, Docker and the gateway.
+      when: [ansible_check_mode, not efdi_in_place.stat.exists]
+
+    - name: Check mode ends here on a new machine
+      ansible.builtin.meta: end_host
+      when: [ansible_check_mode, not efdi_in_place.stat.exists]
+
+  roles:
+    - gateway_base
+    - role: netbird
+      when: efdi_overlay == 'netbird'
+    - docker
+    - efdi_gateway
+    - gateway_verify

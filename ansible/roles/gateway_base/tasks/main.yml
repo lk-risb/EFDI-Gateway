@@ -1,0 +1,61 @@
+- name: Refresh package lists and upgrade the system
+  become: true
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: "{{ 'full' if gateway_os_full_upgrade | default(false) | bool else 'no' }}"
+    cache_valid_time: 3600
+
+# The OS has its own track: unattended SECURITY upgrades, no automatic reboot (the same file scripts/_os.sh os_auto_security writes).
+# The two files are the ones scripts/_os.sh writes, to the letter: the installer writes them too.
+# The full upgrade above runs only when asked (gateway_os_full_upgrade), not on every playbook run.
+- name: Unattended security upgrades
+  become: true
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+
+- name: Unattended upgrades are security only, no automatic reboot
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52efdi-unattended
+    mode: "0644"
+    content: |
+      // Managed by EFDI (scripts/_os.sh): security updates only, never reboots by itself.
+      Unattended-Upgrade::Origins-Pattern {
+          "origin=Debian,codename=${distro_codename},label=Debian-Security";
+          "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+      };
+      Unattended-Upgrade::Automatic-Reboot "false";
+      Unattended-Upgrade::Remove-Unused-Dependencies "false";
+
+- name: Unattended upgrades run daily
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Base packages
+  become: true
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+
+- name: Hostname is the gateway name
+  become: true
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Keep the clock right (signed commands to the fleet are refused when it is off by more than 5 minutes)
+  become: true
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
+
+# Off unless asked for, and in its own file: its module is in the community.general collection, which only a firewall user needs.
+- name: Firewall
+  ansible.builtin.include_tasks: firewall.yml
+  when: gateway_manage_firewall | bool

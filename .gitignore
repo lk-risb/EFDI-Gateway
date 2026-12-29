@@ -1,0 +1,128 @@
+# Local agent/editor state. Dot-prefixed names are not ignored by Git unless
+# they are listed explicitly.
+.ai/.claude/
+.ai/.claude/.compound-engineering/
+.claude/
+.codex/
+.agents/
+.cursor/
+.gemini/
+.vscode/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+.ai/
+register_topics.sh
+compose/.env
+# Keep the certificate layout and instructions reproducible while excluding
+# every credential. Only the README files below may be tracked.
+compose/certs/**
+!compose/certs/
+!compose/certs/README.md
+compose/state/
+/state/
+logs/
+.pids/
+# MediaMTX itself (downloaded binary, not source), its recorded segments,
+# and the self-signed cert/key its MoQ listener generates on first run
+# (host-specific, regenerated automatically if missing — never committed).
+compose/bridges/vendors/mediamtx/mediamtx
+compose/bridges/vendors/mediamtx/recordings/
+compose/bridges/vendors/mediamtx/auto.crt
+compose/bridges/vendors/mediamtx/auto.key
+compose/bridges/vendors/mediamtx/server.crt
+compose/bridges/vendors/mediamtx/server.key
+compose/bridges/vendors/mediamtx/LICENSE
+# Throwaway AI-agent / developer verification scripts. Never part of the
+# product.
+scratch/
+*.cbor
+node_modules/
+__pycache__/
+compose/zenoh-admin/ui/dist/
+compose/zenoh-admin/ui/src/routeTree.gen.ts
+# compose/generated is a symlink (scripts/generate-protobuf.sh swaps it via a
+# single rename onto a fresh compose/generated.XXXXXX mktemp dir each run) —
+# the trailing-slash form here never matched the symlink itself, and the
+# random suffix never matched either, so both slipped past git and got
+# committed once (compose/generated + compose/generated.LjxNfM, removed in
+# the same change that added this comment). Cover the symlink (no trailing
+# slash, matches non-directories too) and every mktemp-suffixed sibling.
+compose/generated
+compose/generated.*
+compose/.generated.*
+# docs/ is tracked (public guides + design notes). Only local/scratch stays out.
+docs/superpowers/
+
+# Local dev environment (dev.sh) — zenoh-admin panel preview only
+dev.env
+.dev-api.pid
+.dev-api.log
+.dev-ui.pid
+.dev-ui.log
+.dev-control.pid
+.dev-control.log
+.dev-runtime.env
+.dev-state/
+compose/zenoh-admin/.venv/
+
+# JetBrains IDE settings — per-developer, not project state
+.idea/
+*.iml
+
+# Stray backup files
+*.bak
+
+# Scratch commit-message drafts — working state, not project content
+commit_msg.txt
+COMMIT_MSG.txt
+
+# secrets and local backups (added 2026-10-08)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.bak-*
+*.orig
+
+# Local repowise index (generated, large, per-machine)
+.repowise/
+
+# portal schema descriptor sets built by tools/portal-schemas.sh build
+/out/
+
+# Ansible: real inventory and the vault (the *.example.yml files are committed)
+ansible/inventory/hosts.yml
+ansible/inventory/group_vars/*/vault.yml
+ansible/inventory/vm-test.yml
+
+# Agent files and folders (local only, never committed)
+CLAUDE.md
+AGENTS.md
+CODEX.md
+GEMINI.md
+.claude/
+.codex/
+.remember/
+.cursor/
+.gemini/
+.agents/
+.ai/
+.mcp.json
+.show-your-work/
+.superpowers/
+.serena/
+.worktrees/
+compose/zenoh-admin/ui/.tanstack/
+compose/zenoh-admin/ui/test-results/
+compose/zenoh-admin/ui/playwright-report/
+
+# Playwright MCP scratch output (page snapshots, console logs)
+.playwright-mcp/
+
+# this site's own Ansible values (main.yml beside it holds the neutral defaults)
+ansible/inventory/group_vars/*/site.yml
+.pnpm-store/

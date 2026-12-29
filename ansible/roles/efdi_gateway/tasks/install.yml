@@ -1,0 +1,125 @@
+# Code, then the installer in unattended mode. No certificate of a step-ca is asked for here: its token lives minutes and an install is longer
+# (gateway_verify says what to do next). With efdi_certificate: own the gateway makes its own CA. Nothing connects the new gateway: Gateway Sync, gateway peers, the swarm dial and C2 outputs are set in the console, and TAK
+# or SitaWare from a variable only when efdi_connect names them.
+# install.sh upgrades the packages and stops when that needs a reboot, so both happen first. Only on a machine with no gateway on it.
+- name: Upgrade the system before the first install
+  become: true
+  ansible.builtin.apt:
+    upgrade: "yes"
+    update_cache: true
+  when: not efdi_installed | bool
+
+- name: Does the system want a reboot?
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: efdi_reboot_required
+
+- name: Reboot before the first install
+  become: true
+  ansible.builtin.reboot:
+  when: efdi_reboot_required.stat.exists and not efdi_installed | bool
+
+- name: Check out EFDI-Gateway
+  ansible.builtin.include_tasks: checkout.yml
+
+- name: State directory (private)
+  ansible.builtin.file:
+    path: "{{ efdi_state_dir }}"
+    state: directory
+    mode: "0700"
+  when: not efdi_installed | bool
+
+# The first console password: from the vault, else random and made here. It never goes on a command line or into an environment Ansible builds:
+# the installer's shell reads it from the file. A random one of a first install stays, root only, for the operator.
+# A file that is there stays in use: after a first install that stopped half way the console may get its first user only now.
+- name: Is there a password file already?
+  become: true
+  ansible.builtin.stat:
+    path: "{{ efdi_admin_password_file }}"
+  register: efdi_password_there
+
+- name: Where the first admin password is
+  ansible.builtin.set_fact:
+    efdi_password_stays: "{{ not vault_admin_first_pass | default('') and (not efdi_installed | bool or efdi_password_there.stat.exists) }}"
+
+- name: Temporary private file for the password
+  become: true
+  ansible.builtin.tempfile:
+    prefix: efdi-admin.
+  register: efdi_password_temp
+  when: not efdi_password_stays | bool
+
+- name: The password of the vault
+  become: true
+  ansible.builtin.copy:
+    content: "{{ vault_admin_first_pass }}"
+    dest: "{{ efdi_password_temp.path }}"
+    mode: "0600"
+  no_log: true
+  when: not efdi_password_stays | bool and vault_admin_first_pass | default('') | length > 0
+
+- name: Install
+  vars:
+    efdi_password_file: "{{ efdi_password_stays | bool | ternary(efdi_admin_password_file, efdi_password_temp.path | default('')) }}"
+  block:
+    - name: A random password when the vault gives none
+      become: true
+      ansible.builtin.shell: test -s "{{ efdi_password_file }}" || (umask 077 && openssl rand -base64 24 > "{{ efdi_password_file }}" && echo made)
+      register: efdi_password_made
+      changed_when: "'made' in efdi_password_made.stdout"
+
+    - name: Install EFDI-Gateway (unattended)
+      ansible.builtin.command:
+        argv:
+          - bash
+          - -c
+          - 'ZENOH_ADMIN_FIRST_PASS="$(sudo cat -- "$1")" && export ZENOH_ADMIN_FIRST_PASS && exec scripts/install.sh'
+          - install
+          - "{{ efdi_password_file }}"
+        chdir: "{{ efdi_repo_dir }}"
+      register: efdi_gateway_install
+      failed_when: false
+      environment:
+        EFDI_INSTALL_UNATTENDED: "1"
+        EFDI_INSTALL_YES: "1"
+        EFDI_INSTALL_ACTION: reconfigure
+        EFDI_INSTALL_MODE: "{{ efdi_install_mode }}"
+        EFDI_OVERLAY: "{{ efdi_overlay }}"
+        EFDI_INSTALL_CERTIFICATE: "{{ efdi_certificate }}"
+        EFDI_OWN_CERT_NAMES: "{{ efdi_certificate_names | default([ansible_host | default(inventory_hostname)]) | join(' ') }}"
+        EFDI_INSTALL_CONNECT: "no"                      # NetBird is the netbird role's work
+        POD_STATE_DIR: "{{ efdi_state_dir }}"
+        PARTNER_NAMESPACE: "{{ inventory_hostname }}"
+        NAMESPACE_PREFIX: "{{ efdi_namespace_prefix }}"
+        ZENOH_ADMIN_FIRST_USER: "{{ vault_admin_first_user | default('admin') }}"
+        TAK_HOST: "{{ efdi_tak_host | default('') if 'tak' in efdi_connect | default([]) else '' }}"
+        SITAWARE_URL: "{{ efdi_sitaware_url | default('') if 'sitaware' in efdi_connect | default([]) else '' }}"
+
+    - name: The installer did not finish
+      ansible.builtin.fail:
+        msg: >-
+          install.sh ended with {{ efdi_gateway_install.rc }}. Put the fault right and run the play again with -e efdi_reinstall=true.
+          {{ (efdi_gateway_install.stdout_lines + efdi_gateway_install.stderr_lines)[-30:] }}
+      when: efdi_gateway_install.rc != 0
+
+    # A run that follows a half-finished one makes install.sh copy compose/.env while it still holds the password.
+    - name: Is there a copy of the configuration?
+      ansible.builtin.stat:
+        path: "{{ efdi_repo_dir }}/compose/.env.bak-install"
+      register: efdi_env_copy
+
+    - name: No password in that copy
+      ansible.builtin.replace:
+        path: "{{ efdi_repo_dir }}/compose/.env.bak-install"
+        regexp: '^ZENOH_ADMIN_FIRST_PASS=.+$'
+        replace: 'ZENOH_ADMIN_FIRST_PASS='
+      no_log: true
+      diff: false
+      when: efdi_env_copy.stat.exists
+  always:
+    - name: Remove the temporary password file
+      become: true
+      ansible.builtin.file:
+        path: "{{ efdi_password_temp.path }}"
+        state: absent
+      when: efdi_password_temp.path is defined

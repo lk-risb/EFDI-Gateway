@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Renew step-ca transport identities without requiring step-cli on the host.
+set -euo pipefail
+
+DAEMON=0
+if [[ "${1:-}" == "--daemon" ]]; then
+    DAEMON=1
+    shift
+fi
+if [[ $# -lt 3 ]]; then
+    echo "usage: $0 [--daemon] <ca-url> <root-cert> <cert:key> [cert:key ...]   (EFDI_STEP_CA_URLS: more node CAs)" >&2
+    exit 2
+fi
+
+# <ca-url> is this node's CA; EFDI_STEP_CA_URLS (space separated) lists the other node CAs. They are tried in order: one that does
+# not answer is skipped, the first that answers renews, and its refusal (revoked) is final. Another node CA renews this certificate
+# when it has a provisioner of the same name.
+CA_URL=$1
+ROOT_CERT=$2
+shift 2
+IMAGE=${EFDI_STEP_CA_IMAGE:-smallstep/step-ca:0.30.2@sha256:a2b17872915c193259b75a5474c398326f41bd199f0842093e52cf4182bc8270}
+INTERVAL=${EFDI_STEP_RENEW_CHECK_SECONDS:-900}
+RENEW_BEFORE=${EFDI_STEP_RENEW_BEFORE_SECONDS:-}      # empty: when a third of the certificate's life is left
+CA_URLS="$CA_URL ${EFDI_STEP_CA_URLS:-}"
+for url in $CA_URLS; do [[ "$url" == https://* ]] || { echo "CA URL must use HTTPS" >&2; exit 2; }; done
+[[ -f "$ROOT_CERT" ]] || { echo "root certificate not found" >&2; exit 2; }
+[[ "$INTERVAL" =~ ^[0-9]+$ && "$INTERVAL" -ge 60 ]] || { echo "renew check interval must be at least 60 seconds" >&2; exit 2; }
+[[ -z "$RENEW_BEFORE" || ( "$RENEW_BEFORE" =~ ^[0-9]+$ && "$RENEW_BEFORE" -ge 300 ) ]] || { echo "renew-before interval must be at least 300 seconds" >&2; exit 2; }
+
+third_of_life() {   # seconds; Python reads the dates, because the date command of Busybox and macOS cannot. -I: without the time stamps of start.sh
+    openssl x509 -noout -startdate -enddate -in "$1" | python3 -I -c '
+import ssl, sys
+start, end = (ssl.cert_time_to_seconds(line.strip().partition("=")[2]) for line in sys.stdin)
+print((end - start) // 3)' 2>/dev/null
+}
+
+step_run() {   # step from the pinned image, as this user and the console's group (its keys), with the root mounted; extra docker args before the image come first
+    local args=()
+    while [[ $# -gt 0 && "$1" != "--" ]]; do args+=("$1"); shift; done
+    shift
+    docker run --rm --network host --user "$(id -u):$(id -g)" --group-add 10001 --entrypoint step \
+        -v "$(readlink -f "$ROOT_CERT"):/work/root.pem:ro" "${args[@]}" "$IMAGE" "$@"
+}
+
+renew_once() {
+    local rc=0 pair cert key limit cert_dir key_dir before after url renewed_at pending=()
+    for pair in "$@"; do
+        cert=${pair%%:*}
+        key=${pair#*:}
+        [[ "$cert" != "$key" && -f "$cert" && -f "$key" ]] || { echo "invalid cert:key pair" >&2; return 2; }
+        cert=$(readlink -f "$cert")
+        key=$(readlink -f "$key")
+        limit=${RENEW_BEFORE:-$(third_of_life "$cert" || true)}
+        [[ "$limit" =~ ^[0-9]+$ ]] || { echo "cannot read the dates of $cert" >&2; rc=1; continue; }
+        if openssl x509 -checkend "$limit" -noout -in "$cert" >/dev/null; then
+            continue
+        fi
+        cert_dir=$(dirname "$cert")
+        key_dir=$(dirname "$key")
+        before=$(sha256sum "$cert" | cut -d' ' -f1)
+        renewed_at=""
+        for url in $CA_URLS; do
+            if ! step_run -- ca health --ca-url "$url" --root /work/root.pem >/dev/null 2>&1; then
+                echo "CA $url is not reachable, trying the next one" >&2
+                continue
+            fi
+            step_run -v "$cert_dir:/work/certs" -v "$key_dir:/work/keys:ro" -- ca renew --force --out "/work/certs/.$(basename "$cert").new" \
+                --ca-url "$url" --root /work/root.pem \
+                "/work/certs/$(basename "$cert")" "/work/keys/$(basename "$key")" || { rc=1; continue 2; }   # a refusal from a CA that answers is final; the other pairs still count
+            chmod 644 "$cert_dir/.$(basename "$cert").new"                       # step writes 0600; the router (uid 10001) reads it
+            mv -f "$cert_dir/.$(basename "$cert").new" "$cert"                   # a rename: the console owns the old file
+            renewed_at=$url
+            break
+        done
+        [[ -n "$renewed_at" ]] || { echo "no CA reachable for $cert" >&2; rc=1; continue; }
+        after=$(sha256sum "$cert" | cut -d' ' -f1)
+        if [[ "$before" != "$after" ]]; then
+            : >"$cert.needs-restart" || pending+=("$cert")      # stays until the restart worked, also over a restart of this script
+        fi
+    done
+    for pair in "$@"; do
+        cert=$(readlink -f "${pair%%:*}")
+        [[ -e "$cert.needs-restart" ]] && pending+=("$cert")
+    done
+    if [[ ${#pending[@]} -gt 0 ]]; then
+        if [[ -n "${EFDI_STEP_RENEW_RUNTIME_CERT_PATH:-}" ]]; then
+            install -m 644 "${pending[-1]}" "$EFDI_STEP_RENEW_RUNTIME_CERT_PATH" || return 1   # public; the router (uid 10001) reads it
+        fi
+        docker restart "${ZENOH_ROUTER_CONTAINER:-efdi-pod-zenoh-router}" >/dev/null || { echo "the router did not restart, trying again" >&2; return 1; }
+        docker restart "${ZENOH_ADMIN_CONTAINER:-efdi-pod-zenoh-admin}" >/dev/null 2>&1 || true
+        rm -f "${pending[@]/%/.needs-restart}"
+        echo "renewed transport identity and restarted certificate consumers"
+    fi
+    return "$rc"
+}
+
+if [[ "$DAEMON" == "0" ]]; then
+    renew_once "$@"
+    exit
+fi
+
+while true; do
+    renew_once "$@" || echo "certificate renewal check failed; retrying" >&2
+    sleep "$INTERVAL"
+done

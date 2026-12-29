@@ -1,0 +1,15 @@
+# Findings that are accepted on purpose. Each entry says why and expires, so it is looked at again instead of
+# staying forever. Anything not listed here fails the dependency scan.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - "compose/zenoh-admin/Dockerfile"
+    statement: The admin container writes the pod state mounts as root. Dropping to a non-root user needs those mounts re-owned first; tracked as a follow-up.
+    expired_at: 2027-01-10
+
+secrets:
+  - id: private-key
+    paths:
+      - "compose/zenoh-router/patches/upstream-2910-tls-stream-mutex-1.10.2.patch"
+    statement: The test key of the Zenoh project itself, part of an upstream test in the patch; nothing uses it.
+    expired_at: 2027-06-30

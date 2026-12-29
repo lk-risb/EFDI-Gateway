@@ -1,0 +1,41 @@
+title = "EFDI gitleaks config"
+
+# Use gitleaks' maintained default ruleset as the base — no reason to
+# hand-roll secret patterns when a well-tested set already exists.
+[extend]
+useDefault = true
+
+# Every real credential in this repo already lives under paths .gitignore
+# excludes entirely (compose/.env, compose/certs/**, compose/state/**) — see
+# CONTRIBUTING.md's "no secrets or internal infra details" rule. These
+# allowlist entries exist only to quiet documentation that legitimately
+# *names* a credential file or env var without containing its value.
+# One `[allowlist]` table on purpose: gitleaks 8.16 (Debian, the gateway) ignores `[[allowlists]]` and reported 11 false positives.
+[allowlist]
+description = "documentation that names a credential file or variable without holding its value, and made-up test values"
+paths = [
+  '''compose/certs/.*README\.md''',
+  # Settings-UI schema: a static list of env VAR NAMES for form fields
+  # (e.g. 'STANAG4609_SRT_URL'), never a value — the all-caps-with-underscores
+  # shape is what a secret-name heuristic keys on, giving 30+ false positives
+  # in this one file.
+  '''compose/zenoh-admin/ui/src/components/IntegrationSettings\.tsx''',
+  '''compose/zenoh-admin/ui/src/components/integrations/fields\.ts''',   # the same list, moved here
+  '''compose/zenoh-admin/ui/src/routes/runtime\.tsx''',   # same: form fields named by env var, no values
+  # Placeholders (<password>, <runtime-only-token>) and empty variable names in the examples.
+  '''compose/\.env\.example''',
+  # Made-up deploy-credential test values ("tok-0123456789") that look like API keys; first added in commit 47434571, `gitleaks:allow` markers since (2026-11-06).
+  # Path only: the older syntax cannot combine a commit with a path.
+  '''tests/test_deploy_credentials\.py''',
+  # An SSH ed25519 PUBLIC key in an allowed_signers test line (public by nature, not a secret); flagged as generic-api-key in commit ca207d0.
+  '''tests/test_release_signers\.py''',
+  # Upstream Zenoh PR 2910 copied byte for byte (identical in EFDI-RouterIN/OUT docker/zenoh/patches/): its test code embeds zenoh's own
+  # throwaway self-signed `localhost` certificate and key, never used by a router here.
+  '''compose/zenoh-router/patches/upstream-2910-tls-stream-mutex-1\.10\.2\.patch''',
+]
+
+# "key_source_env" in a translator route file is the NAME of an environment variable that holds a Zenoh key, not a value.
+# Same single table: gitleaks 8.30 refuses `[allowlist]` next to `[[allowlists]]`.
+# `NAME=<password>` in old install texts is a placeholder.
+regexTarget = "line"
+regexes = ['''"key_source_env":\s*"[A-Z0-9_]+"''', '''[A-Z_]+=<[a-z-]+>''']

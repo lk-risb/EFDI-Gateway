@@ -1,0 +1,10 @@
+# Secrets, all optional. Copy to vault.yml, fill in, then encrypt:  ansible-vault encrypt group_vars/gateways/vault.yml
+# Never commit the plain file (vault.yml is git-ignored). Nothing here is printed by the playbooks (no_log).
+# NetBird: without it the machine is not joined; join it later by hand.
+# vault_netbird_setup_key: "<NetBird setup key>"
+# Only for a private repository with efdi_code_from: repository, and only for the first checkout.
+# vault_forgejo_user: "<Forgejo user name>"
+# vault_forgejo_token: "<read-only Forgejo token>"
+# The first console administrator. Without a password a random one is made on the gateway (efdi_admin_password_file).
+# vault_admin_first_user: "admin"
+# vault_admin_first_pass: "<password, 12 characters or more>"

@@ -1,0 +1,81 @@
+# The gateway as control node. Nothing here runs against the fleet; it only prepares the tools.
+- name: Packages for the control venv
+  become: true
+  ansible.builtin.apt:
+    name: [python3-venv, python3-pip, git, openssh-client, sshpass]
+    state: present
+
+- name: Service user for Ansible
+  become: true
+  ansible.builtin.user:
+    name: "{{ control_user }}"
+    home: "{{ control_home }}"
+    shell: /bin/bash
+    system: true
+    create_home: true
+    generate_ssh_key: true
+    ssh_key_type: ed25519
+    ssh_key_comment: "{{ control_user }}@{{ inventory_hostname }}"
+
+- name: Directories
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ control_user }}"
+    mode: "0750"
+  loop:
+    - "{{ control_home }}/inventory"
+    - "{{ control_home }}/venv"
+
+- name: ansible-core in its own venv (pinned range)
+  become: true
+  become_user: "{{ control_user }}"
+  ansible.builtin.pip:
+    name: "ansible-core=={{ control_ansible_core_version }}"
+    virtualenv: "{{ control_home }}/venv"
+    virtualenv_command: python3 -m venv
+
+- name: Check out EFDI-Edge (its ansible/ directory holds the router playbooks; the token goes in a header, never in a URL)
+  become: true
+  become_user: "{{ control_user }}"
+  ansible.builtin.git:
+    repo: "{{ control_edge_repo_url }}"
+    dest: "{{ control_home }}/EFDI-Edge"
+    version: "{{ control_edge_repo_version }}"
+    update: true
+    recursive: false          # only its ansible/ folder is used here
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+    # The token is sent only when one is defined, only over https, only to the host of this URL, and never to github.com (the public copy needs none).
+    GIT_CONFIG_COUNT: "{{ (vault_forgejo_token | default('') | length > 0 and control_edge_repo_url.startswith('https://') and (control_edge_repo_url | urlsplit('hostname')) != 'github.com') | ternary('1', '0') }}"
+    GIT_CONFIG_KEY_0: "http.https://{{ control_edge_repo_url | urlsplit('netloc') }}/.extraheader"
+    GIT_CONFIG_VALUE_0: "Authorization: Basic {{ (vault_forgejo_user | default('') ~ ':' ~ vault_forgejo_token | default('')) | b64encode }}"
+  no_log: true
+
+- name: efdi-inventory (the fleet groups from the NetBird peer list)
+  become: true
+  ansible.builtin.copy:
+    src: efdi-inventory.py
+    dest: /usr/local/bin/efdi-inventory
+    mode: "0755"
+
+- name: efdi-ansible wrapper (runs an EFDI-Edge playbook with the generated inventory; the vault password is read from a root-made file, never stored by this play)
+  become: true
+  ansible.builtin.copy:
+    dest: /usr/local/bin/efdi-ansible
+    mode: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # usage: sudo -u {{ control_user }} efdi-ansible edge.yml [ansible-playbook options]   (playbook names are in {{ control_home }}/EFDI-Edge/ansible/playbooks)
+      set -euo pipefail
+      play="${1:?playbook name, for example edge.yml or fleet-status.yml}"; shift
+      efdi-inventory > "{{ control_home }}/inventory/fleet.yml"
+      cd "{{ control_home }}/EFDI-Edge/ansible"
+      vault=()
+      [[ -r "{{ control_home }}/vault-pass" ]] && vault=(--vault-password-file "{{ control_home }}/vault-pass")
+      exec "{{ control_home }}/venv/bin/ansible-playbook" -i "{{ control_home }}/inventory/fleet.yml" "${vault[@]}" "playbooks/$play" "$@"
+
+- name: Where the public key is (add it to the edge routers' authorized_keys or let their inventory user accept it)
+  ansible.builtin.debug:
+    msg: "The control user's public key is {{ control_home }}/.ssh/id_ed25519.pub on {{ inventory_hostname }}. Put the vault password in {{ control_home }}/vault-pass (mode 0600, owner {{ control_user }}) yourself; this play never creates or stores it."

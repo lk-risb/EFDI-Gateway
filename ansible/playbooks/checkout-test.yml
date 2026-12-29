@@ -1,0 +1,48 @@
+# Test the private checkout: the real role task, the token in a header through the environment, into a scratch directory that is removed at the end.
+# It proves the checkout works and that the token is not left in the repository's remote URL or its .git directory. The token is read from a vars file you
+# make yourself (mode 0600, never committed); this play never prints it.
+#   ansible-playbook -i inventory/vm-test.yml playbooks/checkout-test.yml -e @~/forgejo-test.yml
+# where forgejo-test.yml holds:   vault_forgejo_user: "<user>"   and   vault_forgejo_token: "<a read-only test token>"
+- name: Private checkout with a read-only token
+  hosts: "{{ efdi_test_hosts | default('gateways') }}"
+  gather_facts: false
+  vars:
+    efdi_checkout: true
+    efdi_repo_dir: "{{ efdi_user_home | default(ansible_env.HOME) }}/efdi-checkout-test"
+  tasks:
+    - name: Scratch directory is empty to start with
+      ansible.builtin.file:
+        path: "{{ efdi_repo_dir }}"
+        state: absent
+
+    - name: Check out with the role's own task
+      ansible.builtin.include_role:
+        name: efdi_gateway
+        tasks_from: checkout
+
+    - name: The checkout has a commit
+      ansible.builtin.command: git -C "{{ efdi_repo_dir }}" log -1 --format=%h
+      register: checkout_head
+      changed_when: false
+
+    - name: The remote URL carries no credential
+      ansible.builtin.command: git -C "{{ efdi_repo_dir }}" config --get remote.origin.url
+      register: checkout_url
+      changed_when: false
+      failed_when: "'@' in (checkout_url.stdout | regex_replace('^[a-z]+://', ''))"
+
+    - name: The token is nowhere in the repository's .git directory
+      ansible.builtin.command: grep -rFl -e "{{ vault_forgejo_token }}" -e "{{ (vault_forgejo_user ~ ':' ~ vault_forgejo_token) | b64encode }}" "{{ efdi_repo_dir }}/.git"
+      register: checkout_leak
+      changed_when: false
+      failed_when: checkout_leak.rc == 0
+      no_log: true
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "checked out {{ checkout_head.stdout }} from {{ checkout_url.stdout }}; no credential in the URL or in .git"
+
+    - name: Remove the scratch directory
+      ansible.builtin.file:
+        path: "{{ efdi_repo_dir }}"
+        state: absent

@@ -1,0 +1,247 @@
+{
+ "admin_users": [
+  "auth_provider",
+  "created_at",
+  "created_by",
+  "failed_logins",
+  "id",
+  "is_active",
+  "locked_until",
+  "oidc_subject",
+  "password_hash",
+  "role",
+  "username"
+ ],
+ "app_links": [
+  "description",
+  "group",
+  "icon",
+  "id",
+  "name",
+  "url"
+ ],
+ "audit_log": [
+  "action",
+  "detail",
+  "id",
+  "timestamp",
+  "user_id"
+ ],
+ "brand_settings": [
+  "accent_fill",
+  "accent_fill_hover",
+  "accent_ring",
+  "accent_text",
+  "id",
+  "logo_filename",
+  "org_name"
+ ],
+ "config_revisions": [
+  "completed_at",
+  "config_sha256",
+  "created_at",
+  "created_by",
+  "detail",
+  "id",
+  "source",
+  "state",
+  "target_namespace",
+  "version"
+ ],
+ "data_volume_hours": [
+  "disk_written",
+  "hour_start",
+  "nic_rx",
+  "nic_tx",
+  "payload_in",
+  "payload_out"
+ ],
+ "delegations": [
+  "accepted_at",
+  "envelope_json",
+  "grant_id",
+  "grant_sha256",
+  "id",
+  "issuer_authority_id",
+  "not_after",
+  "not_before",
+  "sequence",
+  "state",
+  "subject_authority_id"
+ ],
+ "device_labels": [
+  "key",
+  "label"
+ ],
+ "federated_children": [
+  "cert_sha256",
+  "created_at",
+  "created_by",
+  "id",
+  "last_status",
+  "last_status_at",
+  "last_status_error",
+  "last_status_version",
+  "max_delegation_depth",
+  "name",
+  "namespace",
+  "transport_cert_pem"
+ ],
+ "feed_hours": [
+  "bytes",
+  "feed",
+  "frames",
+  "hour_start"
+ ],
+ "fleet_intent": [
+  "canaries",
+  "id",
+  "note",
+  "release",
+  "settings",
+  "state",
+  "updated_at",
+  "version",
+  "wave_pct"
+ ],
+ "fleet_jobs": [
+  "action",
+  "created_at",
+  "created_by",
+  "id",
+  "state",
+  "status"
+ ],
+ "fleet_pending": [
+  "address",
+  "first_seen",
+  "last_seen",
+  "name",
+  "state",
+  "via"
+ ],
+ "fleet_registry": [
+  "deadline",
+  "name",
+  "note",
+  "state",
+  "state_at"
+ ],
+ "fleet_reports": [
+  "report",
+  "reported_at",
+  "target",
+  "tried_at"
+ ],
+ "fleet_settings": [
+  "key",
+  "value"
+ ],
+ "flow_hours": [
+  "bytes",
+  "feed",
+  "hour_start",
+  "msgs",
+  "peak_bytes_s"
+ ],
+ "issued_identities": [
+  "authority_id",
+  "cert_sha256",
+  "certificate_pem",
+  "id",
+  "identity_uri",
+  "issued_at",
+  "not_after",
+  "profile",
+  "replaced_by_id",
+  "serial",
+  "state"
+ ],
+ "link_credentials": [
+  "authority_id",
+  "created_at",
+  "expires_at",
+  "id",
+  "password_hash",
+  "rotated_at",
+  "state",
+  "username"
+ ],
+ "pki_invitations": [
+  "authority_id",
+  "ca_cert_pem",
+  "ca_csr_sha256",
+  "chain_pem",
+  "child_name",
+  "created_at",
+  "created_by",
+  "expires_at",
+  "grant_envelope_json",
+  "id",
+  "issued_serials",
+  "link_password_hash",
+  "link_username",
+  "max_delegation_depth",
+  "namespace",
+  "policy_cert_pem",
+  "policy_csr_sha256",
+  "token_hash",
+  "transport_cert_pem",
+  "transport_chain_pem",
+  "transport_csr_sha256",
+  "used_at"
+ ],
+ "refresh_tokens": [
+  "expires_at",
+  "id",
+  "idp_refresh_token",
+  "replaced_at",
+  "revoked",
+  "session_started_at",
+  "token_hash",
+  "user_id"
+ ],
+ "revocations": [
+  "created_at",
+  "created_by",
+  "id",
+  "reason",
+  "sequence",
+  "state",
+  "target_reference",
+  "target_type"
+ ],
+ "sitaware_egress_targets": [
+  "bind",
+  "created_at",
+  "created_by",
+  "enabled",
+  "id",
+  "name",
+  "path",
+  "port"
+ ],
+ "topic_registrations": [
+  "created_at",
+  "description",
+  "direction",
+  "encoding",
+  "id",
+  "key_expr",
+  "registered_by"
+ ],
+ "trust_authorities": [
+  "ca_cert_pem",
+  "ca_fingerprint",
+  "created_at",
+  "id",
+  "identity_uri",
+  "max_delegation_depth",
+  "namespace_scope",
+  "not_after",
+  "parent_id",
+  "policy_signer_cert_pem",
+  "policy_signer_fingerprint",
+  "state"
+ ]
+}

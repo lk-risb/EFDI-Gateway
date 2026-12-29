@@ -1,0 +1,19 @@
+fastapi==0.139.0
+starlette==1.3.1
+uvicorn[standard]==0.29.0
+sqlalchemy[asyncio]==2.0.51
+asyncpg==0.31.0
+bcrypt==4.0.1
+PyJWT[crypto]==2.15.0
+cryptography==50.0.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.32
+aiofiles==23.2.1
+json5==0.9.25
+ruamel.yaml==0.18.10   # round-trip mediamtx.yml edits without dropping its own comments
+eclipse-zenoh==1.9.0
+authlib==1.9.3
+httpx==0.28.1
+itsdangerous==2.2.0
+mgrs==1.5.0   # lat/lon -> MGRS for the Terminal tab's selected-entity position, same lib tak_layer.py already trusts
+packaging==26.3   # mgrs's own core.py imports this at runtime but doesn't declare it as a dependency itself

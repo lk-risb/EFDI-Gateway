@@ -1,0 +1,60 @@
+# A bundle holds commits only, so uncommitted changes are refused: the gateway gets exactly HEAD of this checkout, with its tags.
+- name: This checkout is clean
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command: git -C {{ efdi_source_dir | quote }} status --porcelain --untracked-files=no
+  register: efdi_source_status
+  changed_when: false
+  failed_when: efdi_source_status.rc != 0 or efdi_source_status.stdout | length > 0
+
+- name: Folder for the bundles here
+  delegate_to: localhost
+  become: false
+  ansible.builtin.tempfile:
+    state: directory
+  register: efdi_bundle_here
+  changed_when: false
+
+- name: Send and unpack the code
+  block:
+    - name: Bundle the code
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command: git -C {{ item.from | quote }} bundle create {{ efdi_bundle_here.path }}/{{ item.name }} HEAD {{ item.refs }}
+      loop:
+        - {from: "{{ efdi_source_dir }}", name: code.bundle, refs: --tags}
+        - {from: "{{ efdi_source_dir }}/transformer", name: transformer.bundle, refs: ""}
+      changed_when: false
+
+    - name: Folder for the bundles there
+      ansible.builtin.tempfile:
+        state: directory
+      register: efdi_bundle_there
+      changed_when: false
+
+    - name: Copy the bundles
+      ansible.builtin.copy:
+        src: "{{ efdi_bundle_here.path }}/{{ item }}"
+        dest: "{{ efdi_bundle_there.path }}/{{ item }}"
+        mode: "0600"
+      loop: [code.bundle, transformer.bundle]
+      changed_when: false
+
+    - name: Unpack them into the checkout
+      ansible.builtin.script:
+        cmd: receive-code.sh {{ efdi_repo_dir | quote }} {{ efdi_repo_url | quote }} {{ efdi_bundle_there.path }}/code.bundle {{ efdi_bundle_there.path }}/transformer.bundle
+      changed_when: true
+  always:
+    - name: Remove the bundles there
+      ansible.builtin.file:
+        path: "{{ efdi_bundle_there.path }}"
+        state: absent
+      when: efdi_bundle_there.path is defined
+      changed_when: false
+    - name: Remove the bundles here
+      delegate_to: localhost
+      become: false
+      ansible.builtin.file:
+        path: "{{ efdi_bundle_here.path }}"
+        state: absent
+      changed_when: false

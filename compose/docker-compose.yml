@@ -1,0 +1,236 @@
+# EFDI infrastructure bundle.
+#
+# Only the Zenoh router and its admin stack are containerized. Sensor bridges
+# and output layers run as native Python processes via ../scripts/start.sh;
+# keeping them out of Compose preserves per-process logs/PIDs and avoids a
+# container/restart loop for every optional integration.
+#
+# network_mode: host so each service binds the pod's mesh IP directly. No netns sidecar, no
+# NAT gymnastics.
+#
+# Values come from .env (copied from .env.example). Images are pinned by digest.
+# zenoh-router is efdi-zenoh-router:1.10.2-pq-crl-acl-3: Debian 13 (digest-pinned bases) with zenohd built from the upstream tag plus
+# compose/zenoh-router/patches (hybrid post-quantum key exchange); /usr/local/bin/zenohd, runs as 10001:10001.
+
+# Container logs are capped here, not in the host's daemon.json, so every gateway gets the cap with its next update.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+services:
+  zenoh-router:
+    # zenoh 1.10.2-pq-crl-acl-3: the one EFDI router image (Debian 13, zenohd 1.10.2 + patches/: hybrid PQ key exchange; storage_manager plugin
+    # built with it). Registry copy:
+    # registry.example.org/efdi/efdi-zenoh-router:1.10.2-pq-crl-acl-3 (set EFDI_ZENOH_ROUTER_TAG to it to pull instead of build).
+    build: ./zenoh-router
+    image: ${EFDI_ZENOH_ROUTER_TAG:-efdi-zenoh-router:1.10.2-pq-crl-acl-3}
+    container_name: efdi-pod-zenoh-router
+    init: true          # as process 1 zenohd ignores the stop signal, and each restart takes 10 s longer
+    # uid 10001 with gid 10001: the router's files are group 10001 (scripts/update.sh, gen-certs.sh, request-cert.sh).
+    user: "10001:10001"
+    network_mode: host
+    restart: unless-stopped
+    logging: *logging
+    # Docker's own default (1024 soft) is silently reached after enough
+    # connect/reconnect churn from every bridge/layer sharing this one
+    # router — confirmed live: zenohd hit exactly 1024 open FDs (of only
+    # ~60 genuine established sessions) after a bout of crash-looping
+    # clients, after which it refused every new connection ("Unable to
+    # connect to any of [tcp/127.0.0.1:7448]") while still answering a bare
+    # TCP handshake, making it look up from the outside. Not a Zenoh or
+    # EFDI-code limit — the ambient container default nothing had raised.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    environment:
+      - RUST_LOG=${ZENOH_LOG:-info}
+    volumes:
+      # Written by install.sh, then rendered from examples/zenoh-router.json5.tmpl by the console's Config page.
+      - ${POD_STATE_DIR:?set in .env}/zenoh/config.json5:/etc/zenoh/config.json5:ro
+      - ${POD_STATE_DIR}/zenoh/tls:/etc/zenoh/tls:ro
+      - ${POD_STATE_DIR}/zenoh/rocksdb:/var/lib/zenoh/rocksdb
+      # zenoh-plugin-mqtt library, put here by scripts/install-mqtt-plugin.sh; unused while the MQTT listener is off.
+      - ${POD_STATE_DIR}/zenoh/plugins:/opt/zenoh/plugins:ro
+      # NOTE: this v0 pod config declares NO per-prefix storages, so the rocksdb backend .so is
+      # not required (basic pub/sub works without it). Add the SHA256-verified .so overlay
+      # (mirror the sandbox zenoh config) when the pod needs replay/retention.
+    command: ["-c", "/etc/zenoh/config.json5"]
+    healthcheck:
+      # The previous `true` probe reported healthy even when zenohd had
+      # crashed or failed to bind. Probe the loopback client port that native
+      # bridges actually use; the Debian image has no nc, so bash's /dev/tcp
+      # (CMD, not CMD-SHELL: /bin/sh is dash, which has no /dev/tcp).
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/${ZENOH_LOCAL_TCP_PORT:-7448}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  zenoh-admin-db:
+    image: postgres:18@sha256:4ef4dbc939d61acea57712655ddb4b4ab27419c913f94cca0cd57cb3ea3c2280
+    container_name: efdi-pod-zenoh-admin-db
+    network_mode: host
+    restart: unless-stopped
+    logging: *logging
+    # The datadir must stay on local disk, never on the JuiceFS-backed
+    # POD_STATE_DIR — see docs/04-configuration.md's EFDI_DB_DATA_DIR note.
+    command:
+      - -c
+      - listen_addresses=127.0.0.1
+      - -c
+      - port=${ZENOH_ADMIN_DB_PORT:-5433}
+    environment:
+      - POSTGRES_DB=admin
+      - POSTGRES_USER=${ZENOH_ADMIN_DB_USER:?set ZENOH_ADMIN_DB_USER in .env}
+      - POSTGRES_PASSWORD=${ZENOH_ADMIN_DB_PASSWORD:?set ZENOH_ADMIN_DB_PASSWORD in .env}
+      - POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8
+      - TZ=UTC
+      - PGTZ=UTC
+      # postgres:18's image defaults PGDATA to /var/lib/postgresql/MAJOR/docker
+      # (docker-library/postgres#1259) and refuses to start against an
+      # existing pre-18-style data directory mounted at .../data without
+      # this set explicitly — this keeps the original layout, no data move
+      # needed. See https://github.com/docker-library/postgres/issues/37.
+      - PGDATA=/var/lib/postgresql/data
+    volumes:
+      - ${EFDI_DB_DATA_DIR:?set EFDI_DB_DATA_DIR in .env}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p ${ZENOH_ADMIN_DB_PORT:-5433} -U ${ZENOH_ADMIN_DB_USER:?set ZENOH_ADMIN_DB_USER in .env} -d admin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  zenoh-admin:
+    build:
+      context: ./zenoh-admin
+      # The modules the console shares with the services. Only these two folders: never one that holds .env, state or certificates.
+      additional_contexts:
+        transformer: ../transformer/protocols
+        gateway: ./protocols
+      target: runtime
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+        APP_VERSION: ${APP_VERSION:-${GIT_COMMIT:-unknown}}
+        EFDI_DOCS_URL: ${EFDI_DOCS_URL:-}
+    container_name: efdi-pod-zenoh-admin
+    network_mode: host
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      zenoh-router:
+        condition: service_healthy
+      zenoh-admin-db:
+        condition: service_healthy
+    environment:
+      - EFDI_CERT_DIR=/certs/efdi
+      - EFDI_CERT_HOST_DIR=${BUNDLE_DIR:-}
+      - EFDI_TAK_PACKAGE_DIR=/integrations/tak
+      - EFDI_TAK_PACKAGE_HOST_DIR=${POD_STATE_DIR}/integrations/tak
+      - PARTNER_NAMESPACE=${PARTNER_NAMESPACE}
+      - EFDI_TRUST_DOMAIN=${EFDI_TRUST_DOMAIN:-efdi.global}
+      - AUDIT_RETENTION_DAYS=${AUDIT_RETENTION_DAYS:-365}
+      - NAMESPACE_PREFIX_FILE=/namespace-prefix
+      - DATA_NAMESPACE_PREFIX_FILE=/data-topic-prefix
+      - ZENOH_LOCAL_ENDPOINT=${ZENOH_ADMIN_ZENOH_ENDPOINT:-tcp/127.0.0.1:7448}
+      - ZENOH_CONFIG_PATH=/zenoh-config/config.json5
+      - ZENOH_TEMPLATE_PATH=/zenoh-config-template/zenoh-router.json5.tmpl
+      - ZENOH_ADMIN_DB_USER=${ZENOH_ADMIN_DB_USER:?set ZENOH_ADMIN_DB_USER in .env}
+      - ZENOH_ADMIN_DB_PASSWORD=${ZENOH_ADMIN_DB_PASSWORD:?set ZENOH_ADMIN_DB_PASSWORD in .env}
+      - ZENOH_ADMIN_DB_ADDRESS=127.0.0.1:${ZENOH_ADMIN_DB_PORT:-5433}
+      - ZENOH_ADMIN_SECRET_KEY=${ZENOH_ADMIN_SECRET_KEY:?set ZENOH_ADMIN_SECRET_KEY in .env}
+      - ZENOH_ADMIN_FIRST_USER=${ZENOH_ADMIN_FIRST_USER:-admin}
+      - ZENOH_ADMIN_FIRST_PASS=${ZENOH_ADMIN_FIRST_PASS:-}
+      - EFDI_PARENT_NAMESPACE=${EFDI_PARENT_NAMESPACE:-}
+      - EFDI_ROUTER_CA_PUBLIC_PATH=/certs/router-ca-cert.pem
+      - EFDI_POLICY_SIGNER_CERT_PATH=/certs/policy-signer-cert.pem
+      - EFDI_POLICY_SIGNER_KEY_PATH=/certs/policy-signer-key.pem
+      - EFDI_LINK_SECRET_PATH=/zenoh-config/link-credentials.json
+      - EFDI_SITAWARE_EGRESS_MANIFEST_PATH=/zenoh-config/sitaware-egress-targets.json
+      - EFDI_SITAWARE_EGRESS_SECRET_PATH=/zenoh-config/sitaware-egress-secrets.json
+      - EFDI_TRUST_BOOTSTRAP_PATH=/certs/efdi/trust/managed-bootstrap.json
+      - ZENOH_ADMIN_DEV_CORS_ORIGIN=${ZENOH_ADMIN_DEV_CORS_ORIGIN:-}
+      # Optional OIDC SSO — unset issuer/client = disabled, password login only.
+      - OIDC_ISSUER=${OIDC_ISSUER:-}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_PROVIDER_NAME=${OIDC_PROVIDER_NAME:-SSO}
+      - OIDC_SCOPES=${OIDC_SCOPES:-openid profile email groups}
+      - OIDC_GROUPS_CLAIM=${OIDC_GROUPS_CLAIM:-groups}
+      - OIDC_REDIRECT_URL=${OIDC_REDIRECT_URL:-}
+      - OIDC_ROLE_MAP=${OIDC_ROLE_MAP:-}
+      - OIDC_DEFAULT_ROLE=${OIDC_DEFAULT_ROLE:-readonly}
+      - OIDC_POST_LOGIN_URL=${OIDC_POST_LOGIN_URL:-/}
+      - EFDI_CONTROL_URL=${EFDI_CONTROL_URL:-http://127.0.0.1:18896}
+      - EFDI_CONTROL_TOKEN=${EFDI_CONTROL_TOKEN:-}
+      - MEDIAMTX_API_PASS=${MEDIAMTX_API_PASS:-}
+      - EFDI_SHELL_CONTROL_HOST=${EFDI_SHELL_CONTROL_HOST:-127.0.0.1}
+      - EFDI_SHELL_CONTROL_PORT=${EFDI_SHELL_CONTROL_PORT:-18897}
+      - EFDI_SHELL_ENABLED=${EFDI_SHELL_ENABLED:-true}
+      - EFDI_RUNTIME_LOG_DIR=/runtime-logs
+      - EFDI_STATS_DIR=/runtime-stats
+      # Known to the console so it can say a remote step-ca issued the transport certificate (the host's cert-renewer does the renewing).
+      - EFDI_STEP_CA_URL=${EFDI_STEP_CA_URL:-}
+      - EFDI_LOCAL_FABRIC_LABEL=${EFDI_LOCAL_FABRIC_LABEL:-Local fabric}
+      - EFDI_LOCAL_FABRIC_ENDPOINTS=${EFDI_LOCAL_FABRIC_ENDPOINTS:-[]}
+      - EFDI_LOCAL_FABRIC_PROFILE=${EFDI_LOCAL_FABRIC_PROFILE:-plaintext}
+      # Streams tab: mediamtx runs as a native host process (start.sh), reachable
+      # here because this container also uses network_mode: host.
+      - MEDIAMTX_API_URL=${MEDIAMTX_API_URL:-http://127.0.0.1:9997}
+      - MEDIAMTX_RECORDINGS_DIR=/mediamtx-recordings
+      - MEDIAMTX_CONFIG_PATH=/mediamtx-config/mediamtx.yml
+    volumes:
+      # Least-privilege identity mount: never expose efdi-ca-root-key.pem (or a
+      # router-CA key) to the WebUI container — the start CA's key is in
+      # BUNDLE_DIR/ca, which no container mounts. rw (not ro) so the Certificates page can write
+      # this pod's own uploaded identity directly (api/certs_bootstrap.py)
+      # without a host-side helper handling private key material.
+      - ${BUNDLE_DIR:?set BUNDLE_DIR in .env}/identity:/certs/efdi:rw
+      - ${EFDI_ROUTER_CA_CERT_PATH:-/dev/null}:/certs/router-ca-cert.pem:ro
+      - ${EFDI_POLICY_SIGNER_CERT_PATH:-/dev/null}:/certs/policy-signer-cert.pem:ro
+      - ${EFDI_POLICY_SIGNER_KEY_PATH:-/dev/null}:/certs/policy-signer-key.pem:ro
+      - ${POD_STATE_DIR}/zenoh:/zenoh-config
+      - ../examples/zenoh-router.json5.tmpl:/zenoh-config-template/zenoh-router.json5.tmpl:ro
+      - ${POD_STATE_DIR}/zenoh-admin-data:/data
+      - ${POD_STATE_DIR}/namespace-prefix:/namespace-prefix:rw
+      - ${POD_STATE_DIR}/data-topic-prefix:/data-topic-prefix:rw
+      - ${POD_STATE_DIR}/logs:/runtime-logs:ro
+      - ${POD_STATE_DIR}/stats:/runtime-stats:ro
+      - ${POD_STATE_DIR}/integrations/tak:/integrations/tak:rw
+      # Which radars are shown on C2 maps (api/radar_sites.py writes visibility.json; the ASTERIX translators read it).
+      - ${POD_STATE_DIR}/integrations/radar:/integrations/radar:rw
+      # Where each source's tracks may go on (api/release_rules.py writes rules.json; the TAK and SitaWare layers read it).
+      - ${POD_STATE_DIR}/integrations/release:/integrations/release:rw
+      # Read-only: mediamtx (native host process) writes these, the WebUI's
+      # Streams tab only serves them back for the scrub-back bar.
+      - ./bridges/vendors/mediamtx/recordings:/mediamtx-recordings:ro
+      # Read-write: the Streams tab's config editor (streams.py) saves
+      # settings here directly, then restarts mediamtx (a native host
+      # process, same as start.sh launches it) via the existing
+      # /v1/services/{name}/restart control-agent action for them to apply.
+      - ./bridges/vendors/mediamtx/mediamtx.yml:/mediamtx-config/mediamtx.yml:rw
+    healthcheck:
+      disable: true
+
+  zenoh-admin-proxy:
+    image: caddy:2-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    container_name: efdi-pod-zenoh-admin-proxy
+    network_mode: host
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ZENOH_ADMIN_PORT: ${ZENOH_ADMIN_PORT:-1414}
+      ZENOH_ADMIN_HTTPS_PORT: ${ZENOH_ADMIN_HTTPS_PORT:-443}
+    depends_on:
+      - zenoh-admin
+    volumes:
+      - ./zenoh-admin/Caddyfile:/etc/caddy/Caddyfile:ro
+      - zenoh_admin_caddy_data:/data
+      # the console's own certificate, when there is one: docs/12-zenoh-admin-gui.md. Docker makes the empty folder, Caddy does not start without it
+      - /etc/efdi/console:/etc/efdi/console:ro
+    healthcheck:
+      disable: true
+
+volumes:
+  zenoh_admin_caddy_data:

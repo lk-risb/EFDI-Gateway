@@ -1,0 +1,25 @@
+# An installed gateway is left as it is: no new code (updates are signed releases, scripts/update.sh), no installer, and the state folder keeps
+# its mode and owner. -e efdi_reinstall=true is the only way to run the installer again.
+- name: Is EFDI-Gateway already installed here?
+  ansible.builtin.stat:
+    path: "{{ efdi_repo_dir }}/compose/.env"
+  register: efdi_env_file
+
+- name: Decide whether to install
+  ansible.builtin.set_fact:
+    efdi_installed: "{{ efdi_env_file.stat.exists }}"
+
+- name: Install
+  ansible.builtin.include_tasks: install.yml
+  when: (not efdi_installed | bool) or (efdi_reinstall | default(false) | bool)
+
+# Names for the console's map. Names and addresses only; the console reads it, so group 10001. No folder is made or changed here.
+- name: Device names for the console
+  become: true
+  ansible.builtin.copy:
+    content: "{{ efdi_device_names | to_nice_json }}\n"
+    dest: "{{ efdi_state_dir }}/zenoh/device-names.json"
+    owner: "{{ ansible_user }}"
+    group: "10001"
+    mode: "0640"
+  when: efdi_device_names is defined

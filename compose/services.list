@@ -1,0 +1,55 @@
+# The native services, one per line, in start order (the launcher menu is numbered by it). Read by scripts/_services.sh and compose/control/admin_control.py.
+# name|group|script (under compose/; "(...)" = no script of its own)|--direction, when two services share a script|flags|description
+# group: Infrastructure, Open-data bridges, Sensor bridges, Raw ingress, Protocols, C2 outputs, C2 inputs. flags: stop-bridges (stop.sh bridges stops it).
+# Every name also needs a case in launch() in scripts/start.sh, which holds the command; svc_ready there holds what it needs to start.
+zenoh|Infrastructure|(container) efdi-pod-zenoh-router|||Zenoh message router
+admin-control|Infrastructure|control/admin_control.py|||Web UI host control agent
+cert-renewer|Infrastructure|(managed) step-ca certificate renewal|||Short-lived transport certificate renewal
+swarm-cert-renewer|Infrastructure|(managed) swarm uplink certificate renewal|||Swarm uplink certificate renewal (node CA mesh)
+supervisor|Infrastructure|control/supervisor.py|||Auto-restarts crashed bridges, protocols, and layers
+presence|Infrastructure|control/presence.py|||Liveliness presence tokens (fabric node visibility in inspection tools)
+router-watchdog|Infrastructure|control/router_watchdog.py|||Restarts the local Zenoh router if it stops accepting clients (on unless ROUTER_WATCHDOG=0)
+ntfy-alerts|Infrastructure|control/ntfy_alerts.py|||Sends alerts (silent edge, policy signer ending, disk) to your own ntfy server (needs NTFY_URL)
+meteolt|Open-data bridges|bridges/vendors/meteolt/meteolt_forecast_bridge.py||stop-bridges|meteo.lt weather
+dangausakis|Open-data bridges|bridges/vendors/dangausakis/dangausakis_bridge.py||stop-bridges|dangausakis.lt alerts/zones/aircraft + NEPTUN threats
+deepstate|Open-data bridges|bridges/vendors/deepstate/deepstate_bridge.py||stop-bridges|DeepStateMap frontline fills, attack arrows, units (context, updated daily)
+mapa|Open-data bridges|bridges/vendors/mapa/mapa_bridge.py||stop-bridges|MAPA.UA live drone/missile/KAB tracks with trails (OSINT)
+dronestrikemap|Open-data bridges|bridges/vendors/dronestrikemap/dronestrikemap_bridge.py||stop-bridges|Drone Strike Map places hit in Russia and Ukraine + Russian air-raid alert regions (CC BY 4.0)
+geoconfirmed|Open-data bridges|bridges/vendors/geoconfirmed/geoconfirmed_bridge.py||stop-bridges|GeoConfirmed geolocated conflict events of the last days (volunteer OSINT, credit required)
+dronuradaras|Sensor bridges|bridges/vendors/mainline/dronuradaras_bridge.py||stop-bridges|dronuradaras.lt sensors
+asterix|Sensor bridges|../transformer/main.py|||ASTERIX family bundle
+track-fusion|Sensor bridges|protocols/vendors/random/fusion.py||stop-bridges|Track correlation
+sapient-raw|Raw ingress|bridges/vendors/sapient/flex335_bridge.py|||SAPIENT raw socket
+stanag4586-raw|Raw ingress|bridges/vendors/milspec/4586_bridge.py|||STANAG 4586 raw socket
+stanag4609-raw|Raw ingress|bridges/vendors/milspec/4609_bridge.py|||STANAG 4609 SRT/KLV ingest
+stanag5516-raw|Raw ingress|bridges/vendors/milspec/5516_bridge.py|||STANAG 5516 JREAP-C raw socket
+mqtt-raw|Raw ingress|bridges/vendors/random/mqtt_bridge.py|||MQTT broker ingress
+mediamtx|Sensor bridges|bridges/vendors/mediamtx/mediamtx||stop-bridges|RTMP video ingress (drone remote) → RTSP/WebRTC/recording fan-out
+nffi|Protocols|../transformer/main.py|||NFFI / STANAG 4677
+ffi|Protocols|../transformer/main.py|||FFI (APP-11 Edition D) raw XML → friendly-force tracks
+sapient|Protocols|../transformer/main.py|||SAPIENT / FLEX 335
+cot-in|Protocols|../transformer/main.py|||CoT straight from sensors (UDP/TCP listener)
+stanag4586|Protocols|../transformer/main.py|||STANAG 4586 UAV control (VSM)
+stanag4609|Protocols|../transformer/main.py|||STANAG 4609 KLV decoder
+stanag5516|Protocols|../transformer/main.py|||STANAG 5516 / Link 16 JREAP-C decoder
+cap|Protocols|../transformer/main.py|||CAP 1.2 alerts
+mqtt|Protocols|../transformer/main.py|||MQTT sensor JSON
+sensor-health|Protocols|../transformer/main.py|||Sensor health
+mission-route|Protocols|../transformer/main.py|||Mission routes
+generic_json|Protocols|../transformer/main.py|||Generic flat/nested JSON with a position → tracks
+geojson|Protocols|../transformer/main.py|||Embedded GeoJSON Point (any nesting) → tracks
+camera_sites|Protocols|../transformer/main.py|||Camera detection feeds → known-site sensor markers
+tak_layer|C2 outputs|bridges/vendors/tak/tak_bridge.py|out||CoT → TAK Server (mTLS)
+sitaware_layer|C2 outputs|bridges/vendors/sitaware/sitaware_bridge.py|out||NVG feed → SitaWare (SitaWare polls)
+nffi_layer|C2 outputs|layers/vendors/sitaware/nffi_layer.py|||TAK users → SitaWare force tracking (NFFI feed, connects out to SitaWare's IP1 Client)
+ffi_layer|C2 outputs|layers/vendors/sitaware/ffi_layer.py|||TAK users → SitaWare force tracking (FFI APP-11(D) feed, connects out to SitaWare's IP1 Client)
+tak_alert_layer|C2 outputs|layers/vendors/tak/tak_alert_layer.py|||Acoustic detections + air-raid alerts, status changes, data issues, drone reports → TAK GeoChat (opt-in)
+tak-bridge|C2 inputs|bridges/vendors/tak/tak_bridge.py|in||TAK Server CoT ingress
+nffi-bridge|C2 inputs|bridges/vendors/nffi/nffi_bridge.py|||SitaWare NFFI server → Zenoh (the way back: SitaWare tracks into TAK)
+ffi-bridge|C2 inputs|bridges/vendors/nffi/ffi_bridge.py|||SitaWare FFI (APP-11 Ed D) server → Zenoh (the way back: SitaWare tracks into TAK)
+sitaware-nvg-bridge|C2 inputs|bridges/vendors/sitaware/sitaware_nvg_bridge.py|||SitaWare NVG 2.0 export URLs (several SitaWares) → Zenoh tracks
+video-zenoh-bridge|Sensor bridges|bridges/vendors/random/video_zenoh_bridge.py|||Zenoh-native video prototype: zenohsrc drone feed → mediamtx RTMP → video wall
+video-autodetect|Sensor bridges|bridges/vendors/random/video_autodetect_bridge.py|||Any video on the local router (H.264, H.265, MJPEG) → mediamtx RTMP → video wall
+video-klv|Sensor bridges|bridges/vendors/random/video_klv_bridge.py|||KLV (MISB ST 0601) of video-wall streams → latest values shown on the video tile
+translated-ingest|Sensor bridges|bridges/vendors/random/translated_ingest_bridge.py|||Adopts tracks that the routers on the list Edge routers already translated, bytes unchanged, so the gateway does not decode them again
+relay-bridge|Sensor bridges|bridges/vendors/random/relay_bridge.py|||Relays every kind of data the fabric delivers under a peer's own keys (RELAY_KEYS, empty = everything not ours) to the peer's own root, bytes unchanged, apart from our own radars

@@ -1,0 +1,85 @@
+# Read-only checks after the play: nothing here changes the machine. A real fault fails. A missing real certificate and a gateway that is not connected
+# yet are not faults: each gets its own line.
+- name: Router and database containers are healthy
+  check_mode: false
+  become: true
+  ansible.builtin.command: docker inspect --format '{{ '{{' }}.Name{{ '}}' }} {{ '{{' }}.State.Health.Status{{ '}}' }}' efdi-pod-zenoh-router efdi-pod-zenoh-admin-db
+  register: gateway_verify_containers
+  changed_when: false
+  retries: 24
+  delay: 5
+  until: gateway_verify_containers.rc == 0 and gateway_verify_containers.stdout_lines | reject('search', ' healthy$') | list | length == 0
+
+- name: The WebUI API answers (a public API route, through the HTTPS proxy)
+  check_mode: false
+  ansible.builtin.uri:
+    url: https://127.0.0.1/auth/oidc/config
+    validate_certs: false
+    return_content: true
+  register: gateway_verify_api
+  retries: 12
+  delay: 5
+  until: gateway_verify_api.status == 200 and (gateway_verify_api.content | from_json).enabled is defined
+
+- name: The one-time admin bootstrap password is gone from the configuration
+  check_mode: false
+  ansible.builtin.shell: cat {{ efdi_repo_dir }}/compose/.env {{ efdi_repo_dir }}/compose/.env.bak-install 2>/dev/null | grep -c "^ZENOH_ADMIN_FIRST_PASS=.\+"
+  become: true
+  register: gateway_verify_scrub
+  changed_when: false
+  failed_when: gateway_verify_scrub.stdout | trim != '0'
+
+- name: The gateway starts with the machine
+  check_mode: false
+  ansible.builtin.command: systemctl is-enabled efdi-start.service
+  changed_when: false
+
+- name: Read the certificate and the connections
+  check_mode: false
+  become: true
+  ansible.builtin.script:
+    cmd: gateway_state.py {{ efdi_repo_dir | quote }}
+    executable: "{{ efdi_repo_dir }}/compose/venv/bin/python"
+  register: gateway_verify_state
+  changed_when: false
+
+- name: Keep what was read
+  ansible.builtin.set_fact:
+    gateway_state: "{{ gateway_verify_state.stdout | from_json }}"
+
+- name: A certificate file is missing or has expired
+  ansible.builtin.fail:
+    msg: "The certificate of {{ inventory_hostname }} is {{ gateway_state.certificate }} (identity folder of BUNDLE_DIR)."
+  when: gateway_state.certificate in ['missing', 'expired']
+
+- name: A new gateway is connected to nothing it was not allowed
+  ansible.builtin.fail:
+    msg: "Connected although efdi_connect does not name it: {{ gateway_state.connected }}"
+  when:
+    - not efdi_installed | default(true) | bool
+    - gateway_state.connected | map('split', ':') | map('first') | difference(efdi_connect | default([])) | length > 0
+
+- name: Connections
+  ansible.builtin.debug:
+    msg: >-
+      {% if efdi_installed | default(false) | string | lower == 'true' and efdi_reinstall | default(false) | string | lower == 'true' %}installed again on an
+      installed gateway, so the connections are not judged against efdi_connect. {% endif %}{% if gateway_state.connected %}connected to:
+      {{ gateway_state.connected | join('; ') }}{% else %}installed, not connected yet (no Gateway Sync, gateway peers, swarm dial or C2 output){% endif %}
+
+- name: Certificate
+  ansible.builtin.debug:
+    msg: >-
+      certificate missing: next step: console of {{ inventory_hostname }}, Certificates page, ask
+      {{ efdi_step_ca_url | default('your step-ca') }} with a one-time token for {{ inventory_hostname }}.
+  when: gateway_state.certificate == 'bootstrap'
+
+- name: First admin password
+  become: true
+  ansible.builtin.stat:
+    path: "{{ efdi_admin_password_file }}"
+  register: gateway_verify_password
+
+- name: Where to read the first admin password
+  ansible.builtin.debug:
+    msg: "First admin password of {{ inventory_hostname }}: on that machine, sudo cat {{ efdi_admin_password_file }}. Change it at the first login, then remove the file."
+  when: gateway_verify_password.stat.exists

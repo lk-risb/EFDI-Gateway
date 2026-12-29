@@ -1,0 +1,31 @@
+# Read-only: version, clock, health of each gateway. Changes nothing.
+- name: Gateway status
+  hosts: gateways
+  gather_facts: false
+  tasks:
+    - name: Version
+      ansible.builtin.command: git -C {{ efdi_repo_dir }} describe --tags --always   # noqa: command-instead-of-module
+      register: gw_version
+      changed_when: false
+      failed_when: false
+    - name: Clock
+      ansible.builtin.command: date -u +%FT%TZ
+      register: gw_clock
+      changed_when: false
+    - name: Disk
+      ansible.builtin.command: df -h /
+      register: gw_disk
+      changed_when: false
+    - name: Containers
+      become: true
+      ansible.builtin.command: docker ps --format '{{ '{{' }}.Names{{ '}}' }} {{ '{{' }}.Status{{ '}}' }}'
+      register: gw_containers
+      changed_when: false
+      failed_when: false
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          version: "{{ gw_version.stdout | default('unknown') }}"
+          clock: "{{ gw_clock.stdout }}"
+          disk: "{{ gw_disk.stdout_lines[-1] }}"
+          containers: "{{ gw_containers.stdout_lines }}"

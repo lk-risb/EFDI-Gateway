@@ -1,0 +1,49 @@
+# Test the gateway pack on a throwaway VM without any secret: this working tree is packed on your machine and unpacked on the VM, NetBird is skipped,
+# the installer runs in testing mode (self-signed certificates, no fabric). Use only against a VM you made for this.
+#   ansible-playbook -i inventory/vm-test.yml playbooks/vm-test.yml     (the inventory file must sit in ansible/inventory/: group_vars are read from beside it)
+- name: Gateway pack on a test VM
+  hosts: gateways
+  vars:
+    efdi_checkout: false
+    efdi_install_mode: testing
+    vault_forgejo_user: unused
+    vault_forgejo_token: unused
+  pre_tasks:
+    - name: Pack this working tree (tracked and new files, not ignored ones)
+      delegate_to: localhost
+      become: false
+      ansible.builtin.shell: set -o pipefail && cd "{{ playbook_dir }}/../.." && git ls-files -z --cached --others --exclude-standard | tar --null -T - -czf /tmp/efdi-core-src.tgz
+      args:
+        executable: /bin/bash
+      changed_when: true
+      run_once: true
+  roles:
+    - gateway_base
+    - docker
+  tasks:
+    - name: Directory for the working tree
+      ansible.builtin.file:
+        path: "{{ efdi_repo_dir }}"
+        state: directory
+        mode: "0755"
+    - name: Put the working tree on the VM
+      ansible.builtin.unarchive:
+        src: /tmp/efdi-core-src.tgz
+        dest: "{{ efdi_repo_dir }}"           # always re-unpacked: the test must run the code in this working tree, not an older copy
+      tags: [tree]
+    - name: Make the unpacked tree a throwaway git repository (the installer wants a git checkout for its version record and updates)
+      ansible.builtin.shell: |
+        set -e
+        cd "{{ efdi_repo_dir }}"
+        [ -d .git ] || git init -q
+        git add -A
+        git -c user.name=vm-test -c user.email=vm-test@localhost commit -q --allow-empty -m "vm test tree" 
+      args:
+        executable: /bin/bash
+      changed_when: true
+    - name: Install EFDI-Gateway (testing mode)
+      ansible.builtin.include_role:
+        name: efdi_gateway
+    - name: Verify the gateway
+      ansible.builtin.include_role:
+        name: gateway_verify

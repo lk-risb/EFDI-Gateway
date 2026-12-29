@@ -1,0 +1,29 @@
+# Off unless asked for: a firewall written from a list can lock the operator out. Allows SSH first, then the listed ports, then turns it on.
+- name: Firewall package
+  become: true
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Firewall allows the listed TCP ports
+  become: true
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+  loop: "{{ gateway_firewall_allow_tcp }}"
+
+- name: Firewall allows everything from the NetBird mesh
+  become: true
+  community.general.ufw:
+    rule: allow
+    interface: wt0
+    direction: in
+  when: gateway_firewall_allow_from_netbird | bool
+
+- name: Firewall is on (deny incoming by default)
+  become: true
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

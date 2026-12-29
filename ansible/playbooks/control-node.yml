@@ -1,0 +1,7 @@
+# Make a gateway the Ansible control node for the fleet: a pinned ansible-core in its own venv, a service user with its own SSH key, EFDI-Edge's
+# playbooks, and `efdi-inventory` (the edge and -inter groups from the NetBird peer list). Run on the gateway with:  sudo -u efdi-ansible efdi-ansible edge.yml --limit NAME
+- name: Gateway as control node
+  hosts: gateways
+  serial: 1
+  roles:
+    - control_node
