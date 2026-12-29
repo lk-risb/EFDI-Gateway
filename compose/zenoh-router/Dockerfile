@@ -36,7 +36,7 @@ RUN cd /src && for p in /patches/*.patch; do git apply "$p" || exit 1; done \
 # one TLS connection at the same time crashes on ordinary traffic (goatcore GHSA-g8qm-wc43-r83h): the split stream of upstream-2910 must be there.
 RUN grep -q 'WriteHalf<TlsStream' /src/io/zenoh-links/zenoh-link-tls/src/unicast.rs
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 --no-create-home zenoh
 COPY --from=build /src/target/release/zenohd /usr/local/bin/zenohd
 COPY --from=build /src/target/release/libzenoh_plugin_storage_manager.so /usr/lib/
