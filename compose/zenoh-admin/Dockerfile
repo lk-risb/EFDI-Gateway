@@ -19,7 +19,7 @@ RUN pnpm build
 # to compiling its C extension from source, which needs gcc. The slim base
 # image has no compiler, so that build stage exists only to have one; its
 # gcc/build output never reaches the final runtime image.
-FROM python:3.13.14-slim@sha256:afe189875f1d2f9b45e287834fb9f2c273a5d59d354ae4050ab9affbf0a6ba06 AS py-builder
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS py-builder
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
@@ -27,7 +27,7 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-FROM python:3.13.14-slim@sha256:afe189875f1d2f9b45e287834fb9f2c273a5d59d354ae4050ab9affbf0a6ba06 AS runtime
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 ARG GIT_COMMIT=unknown
 LABEL org.opencontainers.image.revision="${GIT_COMMIT}"
 WORKDIR /app
