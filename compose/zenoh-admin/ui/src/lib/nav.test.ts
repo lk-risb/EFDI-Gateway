@@ -31,3 +31,7 @@ test('the sidebar mode follows the page; a page in both modes keeps the current 
   assert.equal(modeFor('/apps', 'cluster'), 'cluster')
   assert.equal(modeFor('/apps', 'efdi'), 'efdi')
 })
+
+test('there is no page that builds a test script', () => {
+  for (const role of ['readonly', 'admin', 'superadmin']) assert.ok(!paths(role).includes('/publish-builder'))
+})

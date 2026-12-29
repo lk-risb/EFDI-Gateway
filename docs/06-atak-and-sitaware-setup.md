@@ -80,7 +80,7 @@ backend sitaware_feed
 - `/feeding` needs no login. It answers 200 on the gateway that feeds and 503 on one that stands by.
 - Without HAProxy, a gateway that stands by answers an **empty** document, and SitaWare clears its map. Never put several gateways behind one DNS name only.
 - With the `X-Feed-Failover` header it answers 503 instead, so an empty document never passes through HAProxy.
-- A gateway that starts again waits 65 minutes (`C2_FEED_WARM_S`) before it takes the feed back: the slowest source sends once an hour. The other gateway feeds meanwhile. If no other gateway does, it feeds at once, and slow objects come back when their source sends again.
+- A gateway that starts again waits 65 minutes (`C2_FEED_WARM_S`) before it takes the feeds and the edge routers back: the slowest source sends once an hour. The other gateway feeds meanwhile. If no other gateway does, it feeds at once, and slow objects come back when their source sends again.
 - Every gateway needs the same feed user, password, path and port, and must be on the member list (Gateway Sync, or `EFDI_LEASE_MEMBERS`).
 - Feed over HTTPS: add `ssl crt <file>` to `bind`, and `ssl verify required ca-file <CA file>` to each `server`.
 

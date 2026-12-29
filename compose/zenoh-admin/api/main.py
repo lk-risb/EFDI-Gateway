@@ -34,7 +34,6 @@ from .deploy_credentials import router as deploy_credentials_router
 from .tak_package import router as tak_package_router
 from .health import router as health_router
 from .branding import router as branding_router
-from .publish_script import router as publish_script_router
 from .oidc import router as oidc_router, OIDC_ENABLED
 from .topology import router as topology_router, start_topology
 from .control import router as control_router
@@ -203,7 +202,6 @@ app.include_router(peers_router)
 app.include_router(tak_package_router)
 app.include_router(health_router)
 app.include_router(branding_router)
-app.include_router(publish_script_router)
 app.include_router(oidc_router)
 app.include_router(topology_router)
 app.include_router(control_router)

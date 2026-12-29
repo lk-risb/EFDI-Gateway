@@ -149,6 +149,8 @@ def _get_cert_expirations() -> list[dict]:
                 "name": name,
                 "expires_at": expires_at.date().isoformat(),
                 "days_remaining": days_remaining,
+                # a quarter of its life: after cert-renewer's try at a third, so a certificate that renews itself never warns
+                "warn_days": min(30, (expires_at - cert.not_valid_before_utc).days // 4),
             })
         except Exception:
             continue

@@ -4,13 +4,14 @@ import { canOpen } from './nav.ts'
 import { countText } from './count.ts'
 
 export interface Failure { what: string; since: number | null }   // since: unix seconds of the last good answer, null if there never was one
+export interface CertLeft { name: string; days_remaining: number; warn_days: number }
 export interface AttentionInput {
   role: string
   now: number                 // unix seconds
   failures: Failure[]
   services?: { name: string; status: string; health: string }[]
   runtime?: { services: { name: string; running: boolean; status: string }[]; selected_services: string[] }
-  certs?: { name: string; days_remaining: number }[]
+  certs?: CertLeft[]
   signerDays?: number | null
   pending?: { waiting: unknown[]; stale: string[]; stale_edge_days: number }
   routers?: { target: string; state: string }[]
@@ -25,6 +26,11 @@ const RECENT_S = 86400
 const hhmm = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const days = (n: number) => countText(Math.ceil(n), 'days')
 const names = (list: string[]) => list.slice(0, 5).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : '')
+
+export function certState(cert: CertLeft): 'ok' | 'warn' | 'critical' {
+  if (cert.days_remaining > cert.warn_days) return 'ok'
+  return cert.days_remaining > Math.min(7, cert.warn_days / 2) ? 'warn' : 'critical'
+}
 
 export function attention(input: AttentionInput): Item[] {
   const items: Item[] = []
@@ -52,15 +58,18 @@ export function attention(input: AttentionInput): Item[] {
     }
   }
 
+  const unset: string[] = []
   const selected = new Set(input.runtime?.selected_services ?? [])
   for (const s of input.runtime?.services ?? []) {
     if (!selected.has(s.name)) continue
     if (s.status === 'crashed') add('bad', `Service ${s.name} crashed.`, '/runtime')
-    else if (s.status === 'needs-config') add('warn', `Service ${s.name} needs a setting.`, '/runtime')
+    else if (s.status === 'needs-config') unset.push(s.name)
     else if (s.status === 'auth-failed') add('warn', `Service ${s.name}: the headquarters sign-in fails.`, '/runtime')
     else if (s.status === 'client-stale') add('warn', `Service ${s.name}: headquarters stopped reading it.`, '/runtime')
     else if (!s.running) add('bad', `Service ${s.name} is stopped.`, '/runtime')
   }
+
+  if (unset.length > 0) add('warn', `${countText(unset.length, 'services')} ${unset.length === 1 ? 'needs' : 'need'} a setting: ${names(unset)}.`, '/runtime')
 
   const signer = input.signerDays
   if (signer !== undefined && signer !== null && signer < 10) {
@@ -69,7 +78,7 @@ export function attention(input: AttentionInput): Item[] {
   }
   for (const c of input.certs ?? []) {
     if (c.days_remaining < 0) add('bad', `Certificate ${c.name} has expired. Issue a new one.`, '/certificates', '/')
-    else if (c.days_remaining <= 30) add(c.days_remaining <= 7 ? 'bad' : 'warn', `Certificate ${c.name} expires in ${days(c.days_remaining)}.`, '/certificates', '/')
+    else if (certState(c) !== 'ok') add(certState(c) === 'critical' ? 'bad' : 'warn', `Certificate ${c.name} expires in ${days(c.days_remaining)}.`, '/certificates', '/')
   }
 
   const waiting = input.pending?.waiting.length ?? 0

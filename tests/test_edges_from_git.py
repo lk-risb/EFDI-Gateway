@@ -201,9 +201,9 @@ def test_the_loop_looks_also_when_there_is_no_other_gateway(monkeypatch):
 
 def test_two_gateways_that_take_the_same_list_do_not_restart_each_other():
     """Both have the entry from git; the shared settings then say the same, so the router of neither is touched again."""
-    base = {"members": [], "config": {"edge_routers": ["XX/ORG/byhand-edge"], "partners": []}, "release_rules": [], "signers": "", "endpoints": {"tak": []},
+    base = {"members": [], "config": {"edge_routers": ["XX/ORG/byhand-edge"], "partners": [], "share_keys": []}, "release_rules": [], "signers": "", "endpoints": {"tak": []},
             "intent": {"version": 1, "settings": {}, "release": None, "canaries": [], "wave_pct": 10, "min_confirm_pct": 50}}
-    both = {**base, "config": {"edge_routers": ["XX/ORG/a-edge", "XX/ORG/byhand-edge"], "partners": []}}
+    both = {**base, "config": {"edge_routers": ["XX/ORG/a-edge", "XX/ORG/byhand-edge"], "partners": [], "share_keys": []}}
     merged, lost = gateway_sync.merge(gateway_sync.prints(base), both, both)
     assert merged["config"] == both["config"] and not lost
     # one of them took a removal, the other did not see it yet: the removal wins, whoever has the newer document

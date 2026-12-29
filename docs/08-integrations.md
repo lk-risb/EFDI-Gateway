@@ -252,7 +252,7 @@ Peer tracks are tagged `_src: peer-<name>:…`, uid `peer-<name>-…`; `translat
 
 Strict access control for a direct foreign router is the Partners field on the Router settings page ([doc 12](12-zenoh-admin-gui.md)).
 
-**Sharing our tracks.** `${POD_STATE_DIR}/integrations/release/out-targets.json`: `{"targets": [{"name", "key", "format": "tak_cot", "ping", "site", "min_s"}]}`. Each target has its own session, key and release name `out-<name>`. Release rules and twin hold-back apply. A peer's own tracks are never sent back. Set the Router settings field "Shared keys (to a partner)" for the keys.
+**Sharing our tracks.** `${POD_STATE_DIR}/integrations/release/out-targets.json`: `{"targets": [{"name", "key", "format": "tak_cot", "ping", "site", "min_s"}]}`. Each target has its own session, key and release name `out-<name>`. Release rules and twin hold-back apply. A peer's own tracks are never sent back. Give every gateway the same targets: each sends the tracks under its own root. Set the Router settings field "Shared keys (to a partner)" for the keys.
 
 ### Edge-translated tracks
 
@@ -269,7 +269,7 @@ An edge that translates ASTERIX itself (`EDGE_TRANSLATE=1` there) also goes into
 
 ### Several gateways feeding one C2
 
-Only one gateway sends to each C2 instance. The others stand by and take over. The lowest live lease token `<prefix>/_lease/c2-feeder/<target>/<priority>-<name>` feeds (`C2_FEED_PRIORITY`, default 100, lower wins). Over TLS the TAK lease is keyed on the server's certificate. Over plain TCP set the same `TAK_FEED_ID` (`SITAWARE_FEED_ID`, `NFFI_FEED_ID`, `FFI_FEED_ID`) on each gateway. It fails open: gateways that cannot see each other both feed. Give SitaWare one NVG subscription per gateway, or one address through HAProxy ([06](06-atak-and-sitaware-setup.md), several gateways). A restarted gateway keeps back its token for a feed that SitaWare pulls until `C2_FEED_WARM_S` (3900 s) has passed or no other gateway feeds. The same leases (`translate`, `C2_FEED_SETTLE_S`) let only one gateway re-key each peer or edge source.
+Only one gateway sends to each C2 instance. The others stand by and take over. The lowest live lease token `<prefix>/_lease/c2-feeder/<target>/<priority>-<name>` feeds (`C2_FEED_PRIORITY`, default 100, lower wins). Over TLS the TAK lease is keyed on the server's certificate. Over plain TCP set the same `TAK_FEED_ID` (`SITAWARE_FEED_ID`, `NFFI_FEED_ID`, `FFI_FEED_ID`) on each gateway. It fails open: gateways that cannot see each other both feed. Give SitaWare one NVG subscription per gateway, or one address through HAProxy ([06](06-atak-and-sitaware-setup.md), several gateways). The same leases (`translate`, `C2_FEED_SETTLE_S`) let only one gateway re-key each peer or edge source. A restarted gateway keeps all its tokens back until `C2_FEED_WARM_S` (3900 s) has passed or no other gateway holds the lease. So the feeds and the sources move together: a feed holds only what its own gateway re-keys.
 
 ## Before you connect a feed
 

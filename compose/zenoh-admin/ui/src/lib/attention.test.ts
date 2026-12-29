@@ -11,7 +11,7 @@ test('healthy data gives no line', () => {
     ...base,
     services: [{ name: 'zenoh-router', status: 'running', health: 'healthy' }, { name: 'zenoh-admin-db', status: 'running', health: 'none' }],
     runtime: { services: [{ name: 'tak_layer', running: true, status: 'running' }, { name: 'cot-in', running: false, status: 'stopped' }], selected_services: ['tak_layer'] },
-    certs: [{ name: 'pod-cert', days_remaining: 200 }], signerDays: 25,
+    certs: [{ name: 'pod-cert', days_remaining: 200, warn_days: 30 }], signerDays: 25,
     pending: { waiting: [], stale: [], stale_edge_days: 14 }, routers: [{ target: 'a-edge', state: 'ok' }],
     vulns: { available: true, error: null, targets: [{ critical: 0, high: 0 }] }, missed: {},
   }), [])
@@ -51,8 +51,20 @@ test('signer and certificate days', () => {
   assert.match(texts({ signerDays: 6 }), /policy signer expires in 6 days/)
   assert.match(texts({ signerDays: 0 }), /policy signer has expired/)
   assert.equal(texts({ signerDays: 10 }), '')
-  assert.match(texts({ certs: [{ name: 'pod-cert', days_remaining: 1 }] }), /pod-cert expires in 1 day\b/)
-  assert.match(texts({ certs: [{ name: 'pod-cert', days_remaining: -2 }] }), /pod-cert has expired/)
+  assert.match(texts({ certs: [{ name: 'pod-cert', days_remaining: 1, warn_days: 30 }] }), /pod-cert expires in 1 day\b/)
+  assert.match(texts({ certs: [{ name: 'pod-cert', days_remaining: -2, warn_days: 30 }] }), /pod-cert has expired/)
+})
+
+test('a certificate that lives 30 days and renews itself is no warning on its first day', () => {
+  assert.equal(texts({ certs: [{ name: 'pod-cert', days_remaining: 29, warn_days: 7 }] }), '')
+  assert.match(texts({ certs: [{ name: 'pod-cert', days_remaining: 6, warn_days: 7 }] }), /pod-cert expires in 6 days/)
+  assert.match(texts({ certs: [{ name: 'pod-cert', days_remaining: 29, warn_days: 30 }] }), /pod-cert expires in 29 days/)
+})
+
+test('services without a setting are one line', () => {
+  const service = (name: string) => ({ name, running: false, status: 'needs-config' })
+  const items = attention({ ...base, runtime: { selected_services: ['a', 'b'], services: [service('a'), service('b'), service('not-selected')] } })
+  assert.deepEqual(items.map(i => i.text), ['2 services need a setting: a, b.'])
 })
 
 test('vulnerabilities and lost samples', () => {

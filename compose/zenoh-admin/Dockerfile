@@ -50,6 +50,9 @@ RUN groupadd -g 10001 zenohadmin && useradd -u 10001 -g 10001 -M -s /usr/sbin/no
 # so an unset HOME crashes the app with EACCES instead of a clean "no such
 # file". Point it at a path this uid actually owns.
 ENV HOME=/tmp
+# api/gateway_sync.py tells it to the other gateways
+ARG APP_VERSION=unknown
+ENV APP_VERSION=${APP_VERSION}
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 EXPOSE 8895

@@ -14,6 +14,7 @@ import {StatusPill} from '@/components/StatusPill'
 import {Tabs} from '@/components/ui/tabs'
 import {Skeleton} from '@/components/Skeleton'
 import {apiFetch, apiJson, errorDetail, errorMessage} from '@/lib/api'
+import {certState, type CertLeft} from '@/lib/attention'
 import {notify} from '@/lib/notify'
 import {useAuth} from '@/store/auth'
 import {cn} from '@/lib/utils'
@@ -28,7 +29,7 @@ export const Route = createFileRoute('/certificates')({
 })
 
 interface BootstrapStatus { bootstrap: boolean }
-interface CertInfo { name: string; expires_at: string; days_remaining: number }
+type CertInfo = CertLeft & { expires_at: string }
 interface PkiStatus {
   configured: boolean
   available: boolean
@@ -58,13 +59,6 @@ interface Invitation {
   issued_serials: string | null
   token?: string
 }
-
-function certState(days: number): 'ok' | 'warn' | 'critical' {
-  if (days < 7) return 'critical'
-  if (days < 30) return 'warn'
-  return 'ok'
-}
-
 
 function CertificatesPage() {
   const health = useLoad(() => apiJson<{ system: { certs: CertInfo[] } }>('/api/health'), { every: 30000 })
@@ -237,7 +231,7 @@ function CertificatesPage() {
           <div className="col-span-full empty:hidden"><LoadView load={health.load} onRetry={health.reload} isEmpty={h => h.system.certs.length === 0} empty="No local certificates found."
             skeleton={<div className="hud-card hud-glass border border-zinc-200 dark:border-white/10 p-4"><Skeleton className="mb-3 h-3 w-24" /><Skeleton className="mb-2 h-4 w-32" /><Skeleton className="h-3 w-20" /></div>}>{() => null}</LoadView></div>
           {certs?.map(cert => {
-            const state = certState(cert.days_remaining)
+            const state = certState(cert)
             const color = state === 'critical' ? 'text-critical' : state === 'warn' ? 'text-warning' : 'text-nominal'
             return <div key={cert.name} className="hud-card hud-glass border border-zinc-200 dark:border-white/10 p-4"><p className="hud-label text-[10px] text-muted">{cert.name}</p><p className="mt-2 font-mono text-sm">{cert.expires_at}</p><p className={cn('mt-2 text-xs', color)}>{cert.days_remaining} days remaining</p></div>
           })}

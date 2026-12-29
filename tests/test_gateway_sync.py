@@ -17,7 +17,7 @@ MEMBERS = [{"name": "gw-b", "url": "https://gw-b.example:1414/"}, {"name": "gw-a
 
 
 def doc(**changes):
-    base = {"members": gs.clean_members(MEMBERS), "config": {"edge_routers": ["XX/UNIT/A-EDGE"], "partners": []},
+    base = {"members": gs.clean_members(MEMBERS), "config": {"edge_routers": ["XX/UNIT/A-EDGE"], "partners": [], "share_keys": []},
             "intent": {"version": 3, "settings": {}, "release": None, "canaries": [], "wave_pct": 10, "min_confirm_pct": 50},
             "release_rules": [], "signers": "", "endpoints": {"tak": []}}
     return {**base, **changes}
@@ -47,6 +47,7 @@ def test_the_higher_version_wins_and_a_tie_is_settled_the_same_way_on_both_sides
 def test_only_a_well_formed_document_is_accepted():
     assert gs.check_doc(doc())["members"][0]["name"] == "gw-a"
     for bad in ({}, {**doc(), "extra": 1}, doc(config={"edge_routers": "x", "partners": []}), doc(config={"edge_routers": [], "partners": [], "trusted_peers": []}),
+                doc(config={"edge_routers": [], "partners": [], "share_keys": "from/x/**"}), doc(config={"edge_routers": [], "share_keys": []}),
                 doc(intent={"version": "3"}), doc(signers=5), doc(members=[{"name": "x", "url": "ftp://x"}]),
                 doc(endpoints={}), doc(endpoints={"tak": "x"}), doc(endpoints={"tak": [1]})):
         with pytest.raises(ValueError):
@@ -396,11 +397,11 @@ def test_the_shared_document_carries_the_lists_of_the_live_config(monkeypatch):
 
     async def users(db):
         return []
-    monkeypatch.setattr(router_config, "read_fields", lambda: type("F", (), {"edge_routers": ["b/x-edge", "a/y-edge"], "partners": ["pa"]})())
+    monkeypatch.setattr(router_config, "read_fields", lambda: type("F", (), {"edge_routers": ["b/x-edge", "a/y-edge"], "partners": ["pa"], "share_keys": ["from/z/**", "from/b/**"]})())
     monkeypatch.setattr(fleet_intent, "load_intent", intent)
     monkeypatch.setattr(gs, "local_users", users)
     monkeypatch.setattr(release_rules, "_read", lambda: [])
     monkeypatch.setattr(release_signers, "read_signers", lambda: "")
     monkeypatch.setattr(tak_servers, "read_rows", list)
     doc = asyncio.run(gs.local_doc(None, {}))
-    assert doc["config"] == {"edge_routers": ["a/y-edge", "b/x-edge"], "partners": ["pa"]}
+    assert doc["config"] == {"edge_routers": ["a/y-edge", "b/x-edge"], "partners": ["pa"], "share_keys": ["from/b/**", "from/z/**"]}

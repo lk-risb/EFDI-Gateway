@@ -394,8 +394,8 @@ def run() -> None:
     session = open_session()
     peers = Peers(session)
     from protocols.vendors.random import edge_roots
-    from protocols.vendors.random.feed_lease import Leases
-    leases = Leases(session, LOCAL_ROOT)
+    from protocols.vendors.random.feed_lease import WARM_S, Leases
+    leases = Leases(session, LOCAL_ROOT, warm_s=WARM_S)
     views = PeerViews()
     relayed = 0
 

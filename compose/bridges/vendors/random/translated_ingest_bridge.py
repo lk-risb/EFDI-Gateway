@@ -102,8 +102,8 @@ def run() -> None:
     from protocols.vendors.random.gateway import open_session, subscribe, payload_bytes
 
     session = open_session()
-    from protocols.vendors.random.feed_lease import Leases
-    leases = Leases(session, LOCAL_ROOT)
+    from protocols.vendors.random.feed_lease import WARM_S, Leases
+    leases = Leases(session, LOCAL_ROOT, warm_s=WARM_S)
     adopted = refused = 0
 
     def on_sample(sample, root: str) -> None:

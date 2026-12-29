@@ -1,7 +1,8 @@
 """Gateway peers (Config page): two gateways of one prefix replicate over a direct link, with no rule on the swarm.
 
 Checked with the access-list evaluator (api/access_tools.evaluate) on the real rendered config: a peer mirrors the other gateway's root and its
-lease tokens, never writes into this gateway's root, never carries raw frames, commands, history or backfill, never the router admin space."""
+lease tokens, never writes into this gateway's root, never carries a gateway's own raw frames and commands, history or backfill, never the router admin space.
+What else the swarm may bring crosses it too (tests/test_access_table.py)."""
 
 import os
 import pathlib

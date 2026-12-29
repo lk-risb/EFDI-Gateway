@@ -36,7 +36,6 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Radar,
-    Radio,
     ScrollText,
     Settings2,
     ShieldCheck,
@@ -57,7 +56,7 @@ const TROUBLESHOOTING_URL = `${DOCS_URL}/11-troubleshooting.md`
 const ICONS: Record<string, typeof Bell> = {
   '/': LayoutDashboard, '/topology': Workflow, '/flow': Activity, '/terminal': Radar, '/apps': LayoutGrid,
   '/cluster': Boxes, '/edge-routers': Rocket, '/gateways': Server, '/router-settings': FileCog, '/runtime': SlidersHorizontal, '/admin-users': ShieldUser,
-  '/certificates': ShieldCheck, '/publish-builder': Radio, '/changes': GitPullRequestDraft, '/logs': ScrollText, '/shell': Terminal,
+  '/certificates': ShieldCheck, '/changes': GitPullRequestDraft, '/logs': ScrollText, '/shell': Terminal,
   '/audit-log': History,
 }
 

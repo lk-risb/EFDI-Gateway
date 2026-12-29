@@ -8,6 +8,7 @@ import sys
 import threading
 import pytest
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -463,6 +464,21 @@ class HTTPFeedTests(unittest.TestCase):
             second_health = json.load(response)
         self.assertEqual(second_health["feed_requests"]["successful_requests"], 1)
         self.assertEqual(second_health["feed_requests"]["unauthorized_requests"], 1)
+
+    def test_the_picture_sitaware_fetches_is_counted_for_its_card_on_the_map(self):
+        """Not counted, the card said 0 sent and the line ran from SitaWare to the gateway (2026-12-29). An empty document, a refusal and /healthz are no picture."""
+        counted = []
+        with unittest.mock.patch("bridges.vendors.sitaware.sitaware_bridge.record_out", lambda key, size: counted.append((key, size))):
+            with self.request() as response:
+                size = len(response.read())
+            self.request(path="/healthz").close()
+            self.request(method="HEAD").close()
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.request(authenticated=False)
+            caught.exception.close()
+            self.server.gate = lambda: False
+            self.request().close()
+        self.assertEqual(counted, [("egress-c2-sitaware-push-nvg", size)])
 
     def test_a_load_balancer_learns_without_a_login_which_gateway_feeds(self):
         """A gateway that stands by answers an empty document: SitaWare would clear its map. HAProxy must see that before it sends SitaWare there."""

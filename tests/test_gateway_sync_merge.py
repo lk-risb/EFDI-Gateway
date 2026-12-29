@@ -103,6 +103,42 @@ def test_three_gateways_changing_the_same_list_keep_all_three_entries(group, ord
 
 
 @pytest.mark.parametrize("order", [NAMES, NAMES[::-1]])
+def test_a_shared_key_reaches_every_gateway(group, order):
+    """Without it a gateway's own router drops what goes to a partner: the second gateway would send nothing after the first is lost."""
+    group["mine"]["gw-b"]["config"]["share_keys"] = ["from/xx/org/**"]
+    partners(group, "gw-a", "from-a")
+    group["rounds"](order=order)
+    assert same(group)["config"] == {"edge_routers": ["XX/UNIT/A-EDGE"], "partners": ["from-a"], "share_keys": ["from/xx/org/**"]}
+
+
+def test_a_document_of_an_older_version_takes_no_shared_key_away(group):
+    """An older gateway does not know the setting: its document has none, and that is not a removal."""
+    group["mine"]["gw-b"]["config"]["share_keys"] = ["from/xx/org/**"]
+    group["rounds"]()
+    del group["mine"]["gw-a"]["config"]["share_keys"]            # gw-a runs the older version and is edited there
+    partners(group, "gw-a", "from-a")
+    group["rounds"](1, ("gw-a", "gw-b", "gw-c"))
+    for name in ("gw-b", "gw-c"):
+        assert group["mine"][name]["config"]["share_keys"] == ["from/xx/org/**"] and group["mine"][name]["config"]["partners"] == ["from-a"]
+
+
+@pytest.mark.parametrize("first,holder", [("gw-a", "gw-b"), ("gw-b", "gw-a"), ("gw-c", "gw-b"), ("gw-b", "gw-b")])
+def test_an_update_one_gateway_at_a_time_keeps_the_only_shared_key(group, first, holder):
+    """Before the update each gateway has its own list and no document tells it. The first one updated has an empty list and a newer document: that empties nobody."""
+    for name in NAMES:                                                        # as the older version leaves them: one document, without the setting
+        group["mine"][name]["config"].pop("share_keys", None)
+        group["state"][name]["digest"] = gs.digest(group["mine"][name])
+    rest = [name for name in NAMES if name != first]
+    for updated in ([first], rest[:1], rest[1:]):
+        for name in updated:
+            group["mine"][name]["config"]["share_keys"] = ["from/xx/org/**"] if name == holder else []
+        done = [name for name in NAMES if "share_keys" in group["mine"][name]["config"]]
+        group["down"] = {name for name in NAMES if name not in done}       # an older gateway refuses the new document
+        group["rounds"](order=done)
+    assert same(group)["config"]["share_keys"] == ["from/xx/org/**"]
+
+
+@pytest.mark.parametrize("order", [NAMES, NAMES[::-1]])
 def test_what_was_removed_stays_removed(group, order):
     partners(group, "gw-a", "old")
     group["rounds"](order=order)

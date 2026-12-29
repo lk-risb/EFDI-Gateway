@@ -92,7 +92,7 @@ Host'o būklė (CPU, RAM, diskas, apkrova, tinklas), pagrindinės paslaugos, ma�
 
 Router'iai, kuriuos mato šis pod'as, ir jų ryšiai viso ekrano žemėlapyje (tempimas, zoom) su trimis vaizdais: **Device** (vienas įrenginys, jo ryšiai ir kas už jų), **Layers** (edge router'iai, gateway'as su C2 sistemomis, upstream router'iai) ir **Mesh**. Pasirinkta kortelė rodo detales ir srautą. Admin'ai gali nustatyti rodomą vardą (lieka tik šiame pod'e). Laukiami, bet negirdėti edge router'iai rodomi pilkais punktyrais. Router'iai vadinami NetBird peer vardais (`netbird status`); vardai ir adresai nepublikuojami.
 
-Brūkšneliai ant ryšio juda ta kryptimi, kuria eina daugiausia duomenų; tylus ryšys nejuda, o užvedus pelę matomi abu greičiai. Router'io vardas imamas iš `${POD_STATE_DIR}/zenoh/device-names.json` (`{"192.0.2.65": "router-a"}`, nebūtinas), tada iš NetBird; jei nėra nei vieno, rodomas router'io ID.
+Brūkšneliai ant ryšio juda ta kryptimi, kuria eina daugiausia duomenų; tylus ryšys nejuda, o užvedus pelę matomi abu greičiai. C2 sistema, kuri gauna mūsų vaizdą, visada rodoma kaip gavėja: TAK Server mums grąžina ir mūsų pačių takelius. Router'io vardas imamas iš `${POD_STATE_DIR}/zenoh/device-names.json` (`{"192.0.2.65": "router-a"}`, nebūtinas), tada iš NetBird; jei nėra nei vieno, rodomas router'io ID.
 
 Pasirinkta kortelė rodo downstream: C2 push ir pull (150 s vidurkis) ir UDP srautus į edge router'į (praneša pats router'is, nepasirašyta).
 
@@ -126,7 +126,7 @@ Skirtukai: **Status** (versija, **Update gateway now**, health check, log'ai, ki
 
 ### Keli gateway'ai kaip vienas
 
-Vieno prefikso gateway'ai lygūs. Jie dalijasi gateway'ų sąrašu, Edge routers, Partners, fleet intent, release rules, release signers, TAK serverių eilutėmis ir vietinėmis paskyromis. Sertifikatai, adresai, Trusted peers, Gateway peers, Upstream limits, SitaWare eilutės ir istorija lieka vietiniai.
+Vieno prefikso gateway'ai lygūs. Jie dalijasi gateway'ų sąrašu, Edge routers, Partners, Shared keys, fleet intent, release rules, release signers, TAK serverių eilutėmis ir vietinėmis paskyromis. Sertifikatai, adresai, Trusted peers, Gateway peers, Upstream limits, SitaWare eilutės ir istorija lieka vietiniai.
 
 1. Esančiame gateway'e pridėkite naują (sertifikato vardas = konsolės adresas).
 2. Naujame gateway'e įrašykite esantį narį ir rinkitės **Join an existing group**. Jis perims to gateway'o nustatymus ir paskyras.
@@ -232,7 +232,7 @@ Prieigos sąrašas generuojamas iš šių laukų. Deny nugali allow.
 - **Trusted peers** (strict mode): įrašyti vardai turi pilną prieigą, kiti sertifikatai negauna nieko. Įrašytas upstream router'is gali atnešti ir partnerių raktus, bet negali rašyti į šio pod'o root. Vardai su `-edge` neleidžiami. Trūkstamas upstream vardas nutraukia uplink'ą.
 - **Partners** skaito duomenų root (ar savo scope) ir rašo tik `<inbound>/<name>/**`. Router'is sertifikatą atpažįsta tik pagal vardą: antras patikimas CA gali išduoti partnerio vardą. Puslapis įspėja. Kiekvienam partnerio CA skirkite atskirą router'į.
 - **Upstream limits** draudžia `put`, `delete`, `reply` ir liveliness nurodytiems prefiksams (`raw`, `ctl`, `_meta`, `_history`, `_backfill`; kas apimtų track'ų vaizdus, reikia `; confirm-tracks`). Išsaugant parodoma, kuriuos paskutinių 24 h raktus kiekviena riba sustabdytų: perskaitykite prieš išsaugodami.
-- **Gateway peers** turi abi kryptis prefikse, bet niekada nerašo į savą root ar `raw`, `ctl`, `_history`, `_backfill`.
+- **Gateway peers** abiem kryptimis perduoda viską, ką gali atnešti swarm'as: Zenoh duomenis siunčia tik vienu keliu, ir tas kelias gali būti ši jungtis. Todėl ja eina edge router'ių raw duomenys ir būsena, partnerių duomenys, Shared keys ir pasirašytos komandos. Niekada nerašoma į savą root, neperduodami paties gateway'o `raw` ir `ctl`, taip pat `_history` ir `_backfill`. Edge router'ių raw duomenys tada naudoja ir liniją tarp site'ų.
 - **Lease'ai**: `<prefix>/_lease/**` tik liveliness; per jį gateway'ai susitaria, kas maitina. Swarm router'iui reikia tos pačios taisyklės.
 - Sertifikato vardas tikrinamas tiksliai, ne pagal šabloną. Vardų taisyklė: `gateway<N>` ir `<name>-edge`; prieš keisdami gateway'o vardą, atnaujinkite edge router'ius.
 
@@ -271,7 +271,6 @@ Skirtukas **Integrations** keičia `.env` raktus pagal integraciją, SitaWare ir
 |---|---|
 | Admin Users | paskyros ir rolės |
 | Certificates | skirtukai Status, Replace certificates, Enrollment (invitation'ai) |
-| Publish Script | publish komanda testams |
 | Changes | config revizijų istorija: pritaikyta, atmesta, grąžinta |
 | Logs | gyvi paslaugų log'ai |
 | Shell | audituojamas shell router'io konteineryje |

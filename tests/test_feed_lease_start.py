@@ -157,6 +157,49 @@ def test_a_new_target_while_listening_still_listens(lease):
     assert lease.it.holding() is True
 
 
+def test_a_returning_gateway_that_learns_the_certificate_late_still_leaves_the_feed_to_the_other(warming):
+    """The TAK Server answered only after the listening: under its address nobody else was there, under its certificate gateway3 feeds."""
+    warming.clock.t += SETTLE_S
+    assert warming.it.holding() is True
+    warming.it.retarget("cert-9")
+    assert warming.it.holding() is True and len(warming.session.tokens) == 1        # it goes on sending, and does not claim the new name yet
+    warming.session.see("gateway3")
+    assert warming.it.holding() is False
+    warming.clock.t += SETTLE_S + 1
+    assert warming.it.holding() is False and len(warming.session.tokens) == 1
+    warming.clock.t += 300
+    assert warming.it.holding() is True and warming.session.tokens[-1].endswith("/cert-9/0100-gateway2")
+
+
+def test_a_returning_gateway_that_is_alone_claims_the_certificate_after_listening(warming):
+    warming.clock.t += SETTLE_S
+    assert warming.it.holding() is True
+    warming.it.retarget("cert-9")
+    warming.clock.t += SETTLE_S
+    assert warming.it.holding() is True and warming.session.tokens[-1].endswith("/cert-9/0100-gateway2")
+
+
+def test_a_returning_gateway_takes_no_source_from_the_other_either(monkeypatch):
+    """Measured on two gateways: it took the edges after five seconds and SitaWare after 65 minutes. A feed holds only what its own gateway translates, so SitaWare
+    lost the edges for that time."""
+    monkeypatch.setenv("EFDI_LEASE_MEMBERS", "gateway2,gateway3")
+    session = Session()
+    leases = Leases(session, ROOT, log=lambda *_, **__: None, warm_s=300)
+    assert leases.holding("xx/unit/a-edge") is False
+    session.see("gateway3")
+    [one] = leases._leases.values()
+    one._started -= SETTLE_S + 1                                                    # that much later
+    assert leases.holding("xx/unit/a-edge") is False and session.tokens == []
+    one._started -= 300
+    assert leases.holding("xx/unit/a-edge") is True
+
+
+def test_every_turn_waits_the_same_time():
+    folder = Path(__file__).resolve().parents[1] / "compose"
+    calls = [line for sub in ("bridges", "layers") for file in (folder / sub).rglob("*.py") for line in file.read_text(encoding="utf-8").splitlines() if "Lease(" in line or " Leases(" in line]
+    assert len(calls) == 7 and all("warm_s=WARM_S" in line for line in calls), [line.strip() for line in calls if "warm_s=WARM_S" not in line]
+
+
 def test_without_liveliness_this_gateway_feeds(monkeypatch):
     said = []
     lease = FeedLease(types.SimpleNamespace(), ROOT, "t", "gateway2", log=lambda text, **_: said.append(text)).start()

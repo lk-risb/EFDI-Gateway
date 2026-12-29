@@ -154,6 +154,7 @@ def start_tak_cot(session, target: dict, subscribe) -> list:
     """Format tak_cot: our track views drawn as CoT (the TAK layer's functions) in tak_cot envelopes (protocols/vendors/tak/cot_json.py, the encoder beside the
     decoder); target["ping"] gets a small linkcheck sample every 60 s. Returns the subscribers."""
     from layers.vendors.tak import tak_layer as tl
+    # No feed lease here: a source is under one gateway's root only (Leases), and this reads our own root. One sender would leave out what the others hold.
     sender = EnvelopeSender(session, target["key"], target["site"], target["min_s"])
     gate, drawings = out_gate(target["release"]), set()
     subs = [subscribe(session, "{}/{}".format(LOCAL_ROOT, suffix), out_handler(kind, stale_s, sender.send, gate, drawings)) for suffix, (kind, stale_s) in tl._TOPIC_COT.items()]

@@ -18,6 +18,12 @@ test('a C2 link uses its push and pull figures', () => {
   assert.deepEqual(linkFlow(gateway, c2(0, 60)), { towardsTarget: false, out: 0, in: 60 })
 })
 
+test('a C2 system that gets our picture is drawn as fed, also when more comes back', () => {
+  // TAK Server sends our own tracks back to us; SitaWare's own drawings can be far bigger than our picture
+  assert.deepEqual(linkFlow(gateway, c2(24_836, 26_001)), { towardsTarget: true, out: 24_836, in: 26_001 })
+  assert.deepEqual(linkFlow(c2(24_836, 26_001), gateway), { towardsTarget: false, out: 24_836, in: 26_001 })
+})
+
 test('nothing moves on a link that is quiet or has no figures', () => {
   for (const other of [router(0, 0), router(null, null), c2(0, 0), {}]) assert.equal(linkFlow(gateway, other), null)
 })

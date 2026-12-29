@@ -164,7 +164,7 @@ async def create_egress_target(
 ):
     existing = await db.execute(select(SitawareEgressTarget).where(SitawareEgressTarget.name == target_in.name))
     if existing.scalar_one_or_none() is not None:
-        raise HTTPException(status_code=409, detail=f"An egress target named '{target_in.name}' already exists")
+        raise HTTPException(status_code=409, detail=f"A SitaWare server named '{target_in.name}' already exists")
 
     row = SitawareEgressTarget(
         name=target_in.name, bind=target_in.bind, port=target_in.port, path=target_in.path,
@@ -191,7 +191,7 @@ async def update_egress_target(
 ):
     row = await db.get(SitawareEgressTarget, target_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="SitaWare egress target not found")
+        raise HTTPException(status_code=404, detail="SitaWare server not found")
 
     if target_in.bind is not None:
         row.bind = target_in.bind
@@ -220,7 +220,7 @@ async def delete_egress_target(
 ):
     row = await db.get(SitawareEgressTarget, target_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="SitaWare egress target not found")
+        raise HTTPException(status_code=404, detail="SitaWare server not found")
     name = row.name
     await db.delete(row)
     await db.commit()

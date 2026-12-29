@@ -44,7 +44,7 @@ export const healthy: Record<string, Answer> = {
   },
   'GET /api/health': {
     services: [{ name: 'zenoh-router', status: 'running', health: 'healthy' }, { name: 'zenoh-admin', status: 'running', health: 'healthy' }, { name: 'zenoh-admin-db', status: 'running', health: 'none' }],
-    system: { cpu_percent: 12, mem_used_mb: 2100, mem_total_mb: 8000, disk_used_gb: 40, disk_total_gb: 120, uptime_seconds: 90000, load_avg: [0.2, 0.3, 0.4], net_rx_bytes_per_sec: 2200000, net_tx_bytes_per_sec: 340000, certs: [{ name: 'pod-cert', expires_at: '2027-06-01', days_remaining: 160 }] },
+    system: { cpu_percent: 12, mem_used_mb: 2100, mem_total_mb: 8000, disk_used_gb: 40, disk_total_gb: 120, uptime_seconds: 90000, load_avg: [0.2, 0.3, 0.4], net_rx_bytes_per_sec: 2200000, net_tx_bytes_per_sec: 340000, certs: [{ name: 'pod-cert', expires_at: '2027-06-01', days_remaining: 160, warn_days: 30 }] },
   },
   'GET /api/runtime': { services: [{ name: 'tak_layer', running: true, status: 'running', pid: 10 }], selected_services: ['tak_layer'], config: {}, editable_keys: [], env_file: '', control_port: 0 },
   'GET /api/topology': { nodes: [{ namespace: 'xx/org/unit/gateway1', router_zid: '5f0c8a1b', parent_namespace: null, role: 'pod', layer: 'gateway', children: [], healthy: true, online: true, last_seen_seconds: 1, neighbors: [], config_status: null, config_status_version: null, config_status_at: null, config_fields: null }], transport_edges: [] },
@@ -70,15 +70,6 @@ export const otherPages: Record<string, Answer> = {
   'GET /api/runtime/catalog': { services: [] },
   'GET /api/fleet/jobs': { jobs: [{ id: 'j1', action: 'status', status: 'running', created_at: '2026-01-01T00:00:00Z', counts: { ok: 1 }, note: '' }] },
   'POST /api/fleet/jobs/j1/stop': {},
-}
-
-const profile = { id: 'efdi', label: 'EFDI', requires_client_cn: true, cert_subdir: 'efdi', client_cert_filename: 'client-cert.pem', client_key_filename: 'client-key.pem', root_ca_filename: 'root-ca.pem', router_connect_certificate: 'pod-cert.pem', router_connect_private_key: 'pod-key.pem', router_root_ca: 'root.pem' }
-export const publishPage: Record<string, Answer> = {
-  'GET /api/publish-script/defaults': { current_endpoint: 'tls/router-a.example.org:7447', client_cn: 'gateway1', cert_dir: '/certs', tls_profile: 'efdi', verify_name_on_connect: true, config_path: '/zenoh-config/config.json5', publish_root: 'xx/org/unit/gateway1', profile, profiles: [profile] },
-  'GET /api/runtime': { services: [{ name: 'zenoh-router', running: true, status: 'running', pid: 3 }], selected_services: [], config: {}, editable_keys: [], env_file: '.env', control_port: 8790 },
-  'GET /api/topology': { nodes: [], transport_edges: [] },
-  'GET /api/config': { bootstrap: false, fields: { partner_namespace: 'gateway1' } },
-  'GET /api/config/rendered': { rendered: '{\n  connect: { endpoints: [] },\n}' },
 }
 
 const job = { id: 'j1', action: 'status', status: 'done', created_at: '2026-01-01T00:00:00Z', counts: { ok: 1 }, note: '' }

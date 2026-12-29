@@ -46,6 +46,12 @@ def test_every_shared_module_the_console_imports_is_in_the_image():
     assert needed | {"__init__.py"} == copied
 
 
+def test_the_program_of_the_image_knows_its_version_too():
+    """The gateways' table said "unknown": only the build of the page got the version, and api/gateway_sync.py reads it when it runs."""
+    runtime = DOCKERFILE[DOCKERFILE.index(" AS runtime"):]
+    assert re.search(r"^ARG APP_VERSION\b", runtime, re.M) and re.search(r"^ENV APP_VERSION=\$\{APP_VERSION\}$", runtime, re.M)
+
+
 def test_the_console_holds_no_copy_of_a_shared_module():
     assert not (API / "feed_lease.py").exists()
 

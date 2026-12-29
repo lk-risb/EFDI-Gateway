@@ -133,12 +133,9 @@ def test_the_plaintext_profile_has_no_cert_material(monkeypatch):
 
 def test_the_name_the_plaintext_profile_had_before_is_still_understood(monkeypatch):
     """compose/.env of an installed gateway and a browser with the old page still say "ltu-local"."""
-    from api import config, publish_script
+    from api import config
     old = router_config.ConfigFields(**{**fields().model_dump(), "fabric_tls_profile": "ltu-local"})
     assert old.fabric_tls_profile == "plaintext"
-    request = publish_script.PublishScriptRequest(router_endpoint="tcp/zenoh1.example:7447", cert_dir="/opt/efdi-certs", tls_profile="ltu-local",
-                                                  rows=[publish_script.PublishRow(topic="slot/health/v1", message="hello")])
-    assert request.tls_profile == "plaintext"
     monkeypatch.setenv("EFDI_LOCAL_FABRIC_ENDPOINTS", '["tcp/zenoh1.example.org:7447"]')
     monkeypatch.setenv("EFDI_LOCAL_FABRIC_PROFILE", "ltu-local")
     monkeypatch.setenv("EFDI_LOCAL_FABRIC_LABEL", "Test network")

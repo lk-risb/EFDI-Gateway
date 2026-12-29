@@ -50,6 +50,27 @@ def _client(endpoint):
     return zenoh.open(c)
 
 
+ZENOHD = ["--user", f"{os.getuid()}:{os.getgid()}", "--entrypoint", "/usr/local/bin/zenohd", IMAGE]
+
+
+def gateway_router(d, gw, tls_port, local_port, endpoints=(f"tls/127.0.0.1:{SWARM}",), **settings):
+    """One gateway's router, its access rules rendered as on a gateway. Returns the name of its container."""
+    router_config.TEMPLATE_PATH = str(ROOT / "examples/zenoh-router.json5.tmpl")
+    tls = d / f"tls-{gw}"
+    tls.mkdir()
+    shutil.copy(d / f"{gw}.pem", tls / "pod-cert.pem")
+    shutil.copy(d / f"{gw}-key.pem", tls / "pod-key.pem")
+    shutil.copy(d / "ca1.pem", tls / "ca-roots.pem")
+    fields = router_config.ConfigFields(mtls_port=tls_port, local_tcp_port=local_port, fabric_endpoint="", fabric_endpoints=list(endpoints), fabric_tls_profile="efdi",
+                                        partner_namespace=gw, inbound_namespace="xx/in", namespace_prefix="xx/org", publish_prefix="xx/org",
+                                        verify_name_on_connect=False, plugins_loading_enabled=False, **settings)
+    (d / f"{gw}.json5").write_text(router_config.render(fields))
+    name = f"gwpeers-{gw}-{os.getpid()}"
+    run_container(name, ["-v", f"{d}/{gw}.json5:/etc/zenoh/config.json5:ro", "-v", f"{tls}:/etc/zenoh/tls:ro", *ZENOHD, "-c", "/etc/zenoh/config.json5"])
+    assert wait_port(local_port), f"{gw} router did not start"
+    return name
+
+
 @pytest.fixture(scope="module")
 def rig():
     d = pathlib.Path(tempfile.mkdtemp(prefix="gwpeers-e2e-"))
@@ -62,31 +83,15 @@ def rig():
                  "transport": {"link": {"tls": {"root_ca_certificate": "/c/ca1.pem", "listen_certificate": "/c/swarm-x.pem", "listen_private_key": "/c/swarm-x-key.pem",
                                                 "enable_mtls": True, "verify_name_on_connect": False}}}}
     (d / "swarm.json5").write_text(json.dumps(swarm_cfg))
-    user = ["--user", f"{os.getuid()}:{os.getgid()}", "--entrypoint", "/usr/local/bin/zenohd", IMAGE]
     name = f"gwpeers-swarm-{os.getpid()}"
-    run_container(name, ["-v", f"{d}:/c:ro", *user, "-c", "/c/swarm.json5"])
+    run_container(name, ["-v", f"{d}:/c:ro", *ZENOHD, "-c", "/c/swarm.json5"])
     names.append(name)
     assert wait_port(SWARM)
-    router_config.TEMPLATE_PATH = str(ROOT / "examples/zenoh-router.json5.tmpl")
     peers = {"gateway3": [f"gateway4: tls/127.0.0.1:{GWS['gateway4'][0]}"], "gateway4": ["gateway3"]}      # one side dials
     routers = {}
     for gw in ("gateway4", "gateway3"):                 # the dialled one first
-        tls_port, local_port = GWS[gw]
-        tls = d / f"tls-{gw}"
-        tls.mkdir()
-        shutil.copy(d / f"{gw}.pem", tls / "pod-cert.pem")
-        shutil.copy(d / f"{gw}-key.pem", tls / "pod-key.pem")
-        shutil.copy(d / "ca1.pem", tls / "ca-roots.pem")
-        fields = router_config.ConfigFields(mtls_port=tls_port, local_tcp_port=local_port, fabric_endpoint="", fabric_endpoints=[f"tls/127.0.0.1:{SWARM}"],
-                                     fabric_tls_profile="efdi", partner_namespace=gw, inbound_namespace="xx/in", namespace_prefix="xx/org",
-                                     publish_prefix="xx/org", verify_name_on_connect=False, plugins_loading_enabled=False,
-                                     trusted_peers=["swarm-x"], upstream_limits=["swarm-x: out=**; confirm-tracks"], gateway_peers=peers[gw])
-        (d / f"{gw}.json5").write_text(router_config.render(fields))
-        name = f"gwpeers-{gw}-{os.getpid()}"
-        run_container(name, ["-v", f"{d}/{gw}.json5:/etc/zenoh/config.json5:ro", "-v", f"{tls}:/etc/zenoh/tls:ro", *user, "-c", "/etc/zenoh/config.json5"])
-        names.append(name)
-        routers[gw] = name
-        assert wait_port(local_port), f"{gw} router did not start"
+        names.append(gateway_router(d, gw, *GWS[gw], trusted_peers=["swarm-x"], upstream_limits=["swarm-x: out=**; confirm-tracks"], gateway_peers=peers[gw]))
+        routers[gw] = names[-1]
     time.sleep(3)
 
     def start(gw):
@@ -223,3 +228,63 @@ def _translate_once(rig, sessions, source):
         subprocess.run(["docker", "unpause", rig["routers"][current]], capture_output=True)
     for sub in subs:
         sub.undeclare()
+
+
+T2 = "xx/org/u1-inter/r-edge"
+
+
+@pytest.fixture(scope="module")
+def one_path():
+    """gateway5 has no link to the swarm: everything between them goes by way of gateway6. With both links Zenoh chooses, and a missing rule shows by chance only."""
+    d, names = pathlib.Path(tempfile.mkdtemp(prefix="gwpath-e2e-")), []
+    ca(d, "ca1")
+    for cn in ("swarm-y", "gateway5", "gateway6"):
+        leaf(d, "ca1", cn, cn)
+    (d / "swarm.json5").write_text(json.dumps({
+        "mode": "router", "listen": {"endpoints": [f"tls/127.0.0.1:{SWARM + 40}", f"tcp/127.0.0.1:{SWARM + 41}"]}, "scouting": {"multicast": {"enabled": False}},
+        "transport": {"link": {"tls": {"root_ca_certificate": "/c/ca1.pem", "listen_certificate": "/c/swarm-y.pem", "listen_private_key": "/c/swarm-y-key.pem",
+                                       "enable_mtls": True, "verify_name_on_connect": False}}}}))
+    both = dict(trusted_peers=["swarm-y"], edge_routers=[T2, "xx/unit/a-edge"], share_keys=["from/xx/org/**"])
+    try:
+        names.append(f"gwpath-swarm-{os.getpid()}")
+        run_container(names[-1], ["-v", f"{d}:/c:ro", *ZENOHD, "-c", "/c/swarm.json5"])
+        assert wait_port(SWARM + 40)
+        names.append(gateway_router(d, "gateway6", SWARM + 42, SWARM + 43, [f"tls/127.0.0.1:{SWARM + 40}"], gateway_peers=["gateway5"], **both))
+        names.append(gateway_router(d, "gateway5", SWARM + 44, SWARM + 45, [], gateway_peers=[f"gateway6: tls/127.0.0.1:{SWARM + 42}"],
+                                    removed_edges=["xx/org/u1-inter/gone-edge"], **both))
+        time.sleep(3)
+        yield {"swarm": SWARM + 41, "gateway6": SWARM + 43, "gateway5": SWARM + 45}
+    finally:
+        for name in names:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+
+
+CROSSES = [("swarm", "gateway5", f"{T2}/raw/udp/ingress"), ("swarm", "gateway5", f"{T2}/ctl/status"), ("swarm", "gateway5", f"{T2}/air/x/tracks/v1"),
+           ("swarm", "gateway5", "from/zz/air/x"), ("swarm", "gateway5", "zz/replay/x"), ("swarm", "gateway5", "xx/org/routerin1/lv/x"),
+           ("gateway6", "gateway5", "xx/unit/a-edge/raw/udp/x"), ("gateway5", "gateway6", "xx/unit/a-edge/raw/udp/x"),
+           ("gateway5", "swarm", "from/xx/org/tracks"), ("gateway5", "swarm", f"{T2}/ctl/cmd"),
+           ("gateway6", "gateway5", "xx/org/gateway6/air/x/tracks/v1")]
+STOPS = [("swarm", "gateway5", "xx/org/u1-inter/gone-edge/raw/udp/ingress"), ("gateway6", "gateway5", "xx/org/gateway6/raw/udp/x"),
+         ("gateway6", "gateway5", "xx/org/gateway6/ctl/x"), ("gateway6", "gateway5", "xx/org/peer-lv/raw/asterix/cat48"),
+         ("gateway6", "gateway5", "xx/org/gateway5/air/x/tracks/v1"), ("gateway5", "swarm", "xx/org/gateway5/raw/udp/x"),
+         ("swarm", "gateway5", f"{T2}/ctl/cmd")]
+
+
+def test_what_the_swarm_carries_also_goes_by_way_of_the_other_gateway(one_path):
+    sessions = {who: _client(f"tcp/127.0.0.1:{port}") for who, port in one_path.items()}
+    try:
+        heard = {who: set() for who in sessions}
+        for who, session in sessions.items():      # as the programs of a gateway ask, and a partner and the edge. With the sender: a session hears its own keys too
+            for key in ("from/xx/org/**", f"{T2}/ctl/cmd", "xx/org/gateway5/**") if who == "swarm" else ("**",):
+                session.declare_subscriber(key, lambda s, got=heard[who]: got.add((s.payload.to_string(), str(s.key_expr))))
+        time.sleep(2)
+        for _ in range(5):
+            for source, _to, key in CROSSES + STOPS:
+                sessions[source].put(key, source)
+            time.sleep(0.2)
+        time.sleep(1)
+        assert [row for row in CROSSES if (row[0], row[2]) not in heard[row[1]]] == []
+        assert [row for row in STOPS if (row[0], row[2]) in heard[row[1]]] == []
+    finally:
+        for session in sessions.values():
+            session.close()

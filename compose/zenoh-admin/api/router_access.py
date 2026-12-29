@@ -323,21 +323,24 @@ def edge_acl(fields: ConfigFields, data_root: str) -> dict[str, str]:
         policies.append({"rules": ["pod-partner-share"], "subjects": ["local-tcp"]})
     if fields.gateway_peers:
         # The other gateways of this prefix, linked directly (no swarm rule needed): each mirrors the other's root and sees its lease tokens
-        # (`<prefix>/_lease/**`, feed_lease.py), all under the shared prefix. Never into this gateway's own root (a deny wins), never raw frames,
-        # commands, history or backfill (each gateway keeps its own; a gateway that never received a source never asks for its lease), never `@/**`.
+        # (`<prefix>/_lease/**`, feed_lease.py). Zenoh sends a sample over ONE path, and that can be this link even when both gateways dial the swarm, so
+        # it carries all that the swarm may bring: an edge's raw frames and status, a partner's keys, our shared keys, a command (signed, the edge checks
+        # it). A key that is refused here is lost, not sent another way. Never into this gateway's own root (a deny wins), never the raw frames and
+        # controls of a gateway or what its relay made (`peer-<name>`): each gateway keeps its own. Never history, backfill or `@/**`.
         prefix = data_root.rsplit("/", 1)[0] if "/" in data_root else data_root
-        private = [f"{prefix}/**/{head}/**" for head in ("raw", "ctl", "_history", "_backfill")]
+        names = [split_gateway_peer(line)[0] for line in fields.gateway_peers]
+        kept = [data_root, *(f"{prefix}/{name}" for name in names), f"{prefix}/peer-$*"]
+        private = [f"{root}/{head}/**" for root in kept for head in ("raw", "ctl")] + ["**/_history/**", "**/_backfill/**"]
         rules += [
             {"id": "gateway-peers-data", "messages": list(ACL_MESSAGES), "flows": ["ingress", "egress"], "permission": "allow",
-             "key_exprs": [f"{prefix}/**", f"{prefix}/**/@adv/**"]},
+             "key_exprs": ["**", "**/@adv/**"]},
             {"id": "gateway-peers-no-own-write", "messages": ["put", "delete", "liveliness_token", "declare_queryable", "reply"], "flows": ["ingress"],
              "permission": "deny", "key_exprs": [f"{data_root}/**", f"{data_root}/**/@adv/**"]},
             {"id": "gateway-peers-no-private", "messages": ["put", "delete", "reply", "liveliness_token", "declare_queryable"], "flows": ["ingress", "egress"],
              "permission": "deny", "key_exprs": private + [k + "/@adv/**" for k in private]},
             {"id": "gateway-peers-no-admin", "messages": list(ACL_MESSAGES), "flows": ["ingress", "egress"], "permission": "deny", "key_exprs": ["@/**"]},
         ]
-        subjects.append({"id": "gateway-peers", "cert_common_names": [split_gateway_peer(line)[0] for line in fields.gateway_peers],
-                         "link_protocols": ["tls", "quic"]})
+        subjects.append({"id": "gateway-peers", "cert_common_names": names, "link_protocols": ["tls", "quic"]})
         policies.append({"rules": ["gateway-peers-data", "gateway-peers-no-own-write", "gateway-peers-no-private", "gateway-peers-no-admin"]
                          + (["pod-removed-no-data"] if fields.removed_edges else []),
                          "subjects": ["gateway-peers"]})

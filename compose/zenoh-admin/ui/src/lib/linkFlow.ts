@@ -8,7 +8,7 @@ type End = {
   c2?: { push: { bytes_per_s: number }; pull: { bytes_per_s: number } }
 }
 
-/** Which way most data moves on a link now, in bytes per second as the gateway sees it. The figures are on the far end's node;
+/** Which way data moves on a link now (a router: the way of most data; a C2 system: towards it when we send), in bytes per second as the gateway sees it. The figures are on the far end's node;
  *  null when nothing moves or nobody measures this link. */
 export function linkFlow(source: End, target: End): { towardsTarget: boolean; out: number; in: number } | null {
   const measured = (end: End) => !!(end.link ?? end.c2)
@@ -16,5 +16,7 @@ export function linkFlow(source: End, target: End): { towardsTarget: boolean; ou
   const out = far.link?.sent_per_s ?? far.c2?.push.bytes_per_s ?? 0
   const received = far.link?.received_per_s ?? far.c2?.pull.bytes_per_s ?? 0
   if (!out && !received) return null
-  return { towardsTarget: (out >= received) === (far === target), out, in: received }
+  // a C2 system is there to get our picture, and TAK Server sends our own tracks back: it is fed as soon as we send
+  const toFar = far.c2 ? out > 0 : out >= received
+  return { towardsTarget: toFar === (far === target), out, in: received }
 }

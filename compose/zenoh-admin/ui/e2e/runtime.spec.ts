@@ -28,9 +28,9 @@ test('F3, F37: failed loads are errors, not "offline 0/0" or empty lists', async
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(1)   // services
   await expand(page)
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(4)   // settings, TAK servers, egress, NVG import
-  for (const text of ['offline', '0/0', 'No TAK server rows.', 'No egress target.', 'No NVG import.']) await expect(page.getByText(text, { exact: true })).toHaveCount(0)
+  for (const text of ['offline', '0/0', 'No TAK server rows.', 'No SitaWare server.', 'No NVG import.']) await expect(page.getByText(text, { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
-  for (const name of ['Add TAK server', 'Add egress target', 'Add NVG import']) await expect(page.getByRole('button', { name })).toBeDisabled()
+  for (const name of ['Add TAK server', 'Add SitaWare server', 'Add NVG import']) await expect(page.getByRole('button', { name })).toBeDisabled()
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(1)
 })
 
@@ -38,14 +38,14 @@ test('F37: empty lists say what they are', async ({ page }) => {
   await open(page, { 'GET /api/runtime/catalog': { services: [] }, 'GET /api/tak-servers': [], 'GET /api/sitaware-targets/egress': [], 'GET /api/sitaware-nvg-import': [] })
   await expect(page.getByText(/The control agent lists no service/)).toBeVisible()
   await expand(page)
-  for (const text of ['No TAK server rows.', 'No egress target.', 'No NVG import.']) await expect(page.getByText(text)).toBeVisible()
+  for (const text of ['No TAK server rows.', 'No SitaWare server.', 'No NVG import.']) await expect(page.getByText(text)).toBeVisible()
 })
 
 for (const [what, button, question, key] of [
-  ['egress target', 'Delete egress target hq', /Delete egress target "hq"/, 'DELETE /api/sitaware-targets/egress/e1'],
+  ['SitaWare server', 'Delete SitaWare server hq', /Delete SitaWare server "hq"/, 'DELETE /api/sitaware-targets/egress/e1'],
   ['NVG import', 'Delete NVG import partner', /Delete NVG import "partner"/, 'DELETE /api/sitaware-nvg-import/n1'],
 ] as const) {
-  test(`deleting an ${what} asks in the page and shows a refusal`, async ({ page }) => {
+  test(`deleting ${what} asks in the page and shows a refusal`, async ({ page }) => {
     const api = await open(page, { [key]: fail(400, 'The gateway said no') })
     await expand(page)
     await page.getByRole('button', { name: button }).click()

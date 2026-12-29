@@ -55,13 +55,13 @@ export function useEgressRows(canWrite: boolean) {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: row.name, bind: row.bind, port, path: row.path, enabled: row.enabled, ...creds }),
         })
-        notify.success(`Egress target "${row.name}" created`)
+        notify.success(`SitaWare server "${row.name}" created`)
       } else {
         await apiJson(`/api/sitaware-targets/egress/${row.id}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ bind: row.bind, port, path: row.path, enabled: row.enabled, ...creds }),
         })
-        notify.success(`Egress target "${row.name}" saved`)
+        notify.success(`SitaWare server "${row.name}" saved`)
       }
       await egress.reload()
     } catch (e) {
@@ -74,7 +74,7 @@ export function useEgressRows(canWrite: boolean) {
     if (row.isNew) { setEgressRows(rows => rows.filter(r => r.id !== row.id)); return }
     if (!canWrite) return
     ask({
-      title: `Delete egress target "${row.name}"?`, label: 'Delete', danger: true, body: <p>Its feed process will be stopped and credentials removed.</p>,
+      title: `Delete SitaWare server "${row.name}"?`, label: 'Delete', danger: true, body: <p>Its feed process will be stopped and credentials removed.</p>,
       run: async () => {
         await apiJson(`/api/sitaware-targets/egress/${row.id}`, { method: 'DELETE' })
         notify.success(`${row.name} deleted`)
@@ -103,11 +103,11 @@ export function EgressRows({ canWrite, state }: { canWrite: boolean; state: Retu
     <div className="rounded-md border border-zinc-200 p-3 dark:border-white/10">
       {dialog}
       <p className="mb-2 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
-        Egress — these HQ instances poll EFDI's NVG feed (sitaware_layer)
+        SitaWare servers: each one reads the EFDI picture (NVG) from the address and port set here
       </p>
       <div className="space-y-1.5">
         <LoadView load={egress.load} onRetry={egress.reload}>{() => null}</LoadView>
-        {egress.load.updatedAt !== null && egressRows.length === 0 && <p className="text-xs text-muted">No egress target.</p>}
+        {egress.load.updatedAt !== null && egressRows.length === 0 && <p className="text-xs text-muted">No SitaWare server.</p>}
         {egressRows.map(row => (
           <div key={row.id} className="rounded-md border border-zinc-200 p-2 dark:border-white/10">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -123,8 +123,8 @@ export function EgressRows({ canWrite, state }: { canWrite: boolean; state: Retu
               <label className="flex min-h-6 shrink-0 items-center gap-1 text-[10px] text-muted">
                 <input type="checkbox" checked={row.enabled} disabled={!canWrite} onChange={() => toggleEgressEnabled(row)} className="h-3.5 w-3.5 accent-accent-fill" /> on
               </label>
-              <button title="Save" aria-label={`Save egress target ${row.name}`} disabled={!canWrite || row.saving || !row.name || !row.port} onClick={() => saveEgressRow(row)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-emerald-500/10 hover:text-nominal disabled:opacity-30"><Save size={12} /></button>
-              <button title="Delete" aria-label={`Delete egress target ${row.name}`} disabled={!canWrite} onClick={() => removeEgressRow(row)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-red-500/10 hover:text-critical disabled:opacity-30"><Trash2 size={12} /></button>
+              <button title="Save" aria-label={`Save SitaWare server ${row.name}`} disabled={!canWrite || row.saving || !row.name || !row.port} onClick={() => saveEgressRow(row)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-emerald-500/10 hover:text-nominal disabled:opacity-30"><Save size={12} /></button>
+              <button title="Delete" aria-label={`Delete SitaWare server ${row.name}`} disabled={!canWrite} onClick={() => removeEgressRow(row)} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-red-500/10 hover:text-critical disabled:opacity-30"><Trash2 size={12} /></button>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-3.5">
               <input value={row.username} disabled={!canWrite} onChange={e => setEgressField(row.id, 'username', e.target.value)}
@@ -136,7 +136,7 @@ export function EgressRows({ canWrite, state }: { canWrite: boolean; state: Retu
         ))}
       </div>
       <button type="button" disabled={!canWrite || egress.load.updatedAt === null} onClick={addEgressRow} className="mt-2 flex min-h-6 items-center gap-1.5 text-xs text-link hover:underline disabled:opacity-50">
-        <Plus size={13} /> Add egress target
+        <Plus size={13} /> Add SitaWare server
       </button>
     </div>
   )

@@ -1,6 +1,6 @@
 import { test } from '@playwright/test'
 import { stubApi } from './stub'
-import { certPage, configPage, fleetPage, flowPage, healthy, otherPages, publishPage, runtimePage, topicsPage } from './fixtures'
+import { certPage, configPage, fleetPage, flowPage, healthy, otherPages, runtimePage, topicsPage } from './fixtures'
 
 // Screenshots for review, not a test: SHOTS=<folder> SHOT_TAG=before|after pnpm exec playwright test shots
 const dir = process.env.SHOTS
@@ -23,7 +23,7 @@ const PAGES: [string, string, Record<string, unknown>, string?][] = [
   ['dashboard', '/', troubled], ['router-settings', '/router-settings', configPage],
   ['edge-routers', '/edge-routers', gatewayUp], ['gateways', '/gateways', gatewayUp], ['runtime', '/runtime', { ...healthy, ...runtimePage }],
   ['topology', '/topology', healthy], ['flow', '/flow', { ...healthy, ...flowPage, ...topicsPage }],
-  ['certificates', '/certificates', { ...healthy, ...certPage, 'GET /api/certs/bootstrap/status': { bootstrap: false } }], ['publish-builder', '/publish-builder', { ...healthy, ...publishPage }],
+  ['certificates', '/certificates', { ...healthy, ...certPage, 'GET /api/certs/bootstrap/status': { bootstrap: false } }],
   ['logs', '/logs', records], ['audit-log', '/audit-log', records], ['shell', '/shell', healthy], ['admin-users', '/admin-users', records],
   ['ui-settings', '/ui-settings', healthy], ['apps', '/apps', records],
 ]

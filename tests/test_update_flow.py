@@ -72,6 +72,19 @@ def _runs(calls: list[str]) -> bool:
     return any(" up -d " in line and "zenoh-router" in line for line in after) and "start.sh --restore" in after
 
 
+def test_the_console_can_write_the_two_prefix_files_after_an_update_without_root(checkout, tmp_path):
+    """The nightly update has no root: service-perms.sh was refused, one file stayed read-only and the console could save no router settings (2026-12-29)."""
+    file = tmp_path / "state" / "data-topic-prefix"
+    file.write_text("xx/unit\n")
+    file.chmod(0o644)
+    _script(tmp_path / "bin" / "sudo", "exit 1")
+    _script(tmp_path / "bin" / "chgrp", f'echo "chgrp $*" >> {tmp_path}/groups')
+    checkout()
+    assert file.stat().st_mode & 0o060 == 0o060 and file.read_text() == "xx/unit\n"
+    said = (tmp_path / "groups").read_text()
+    assert f"chgrp 10001 {file}\n" in said and f"chgrp 10001 {tmp_path}/state/namespace-prefix\n" in said, said
+
+
 def test_an_update_ends_with_everything_running(checkout):
     code, calls, text = checkout()
     assert code == 0 and _runs(calls), text[-1500:]

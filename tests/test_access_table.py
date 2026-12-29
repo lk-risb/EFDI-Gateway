@@ -86,9 +86,14 @@ def acl():
     ("swarm1", SEND, "in", f"{T2}/ctl/cmd", False),
     ("swarm1", "delete", "in", f"{T2}/ctl/cmd", False),
     ("swarm1", SEND, "in", f"{T2}/ctl/cmd/@adv/pub/1", False),
-    ("gateway2", SEND, "in", f"{T2}/ctl/cmd", False),
-    ("gateway2", SEND, "in", f"{T2}/ctl/cmd/@adv/pub/1", False),
-    ("gateway2", SEND, "in", f"{T2}/raw/asterix/cat48", False),
+    # Zenoh takes one path, by way of the swarm or of another gateway: what the swarm may carry, the other gateway may too, a command (signed) included
+    ("gateway2", SEND, "in", f"{T2}/raw/asterix/cat48", True),
+    ("gateway2", SEND, "in", f"{T2}/raw/asterix/cat48/@adv/pub/1", True),
+    ("gateway2", SEND, "in", f"{T2}/ctl/status", True),
+    ("gateway2", SEND, "in", f"{T2}/ctl/cmd", True),
+    ("gateway2", READ, "in", f"{T2}/ctl/cmd", True),
+    ("gateway2", SEND, "out", f"{T2}/ctl/cmd", True),
+    ("gateway2", SEND, "out", f"{T2}/raw/asterix/cat48", True),
     ("swarm1", SEND, "out", f"{T2}/air/x/tracks/v1", False),
     # it has no subject here: a certificate of that name from our CA gets nothing, and a direct edge cannot carry its keys
     ("r-edge", SEND, "in", f"{T2}/air/x", False),
@@ -106,7 +111,7 @@ def acl():
     ("swarm1", SEND, "in", f"{NAMED}/ctl/cmd/@adv/pub/1", False),
     ("swarm1", SEND, "in", "xx/org/u1-inter/gone-edge/raw/asterix/cat48", False),
     ("swarm1", SEND, "out", "xx/org/u1-inter/other-edge/ctl/cmd", False),
-    ("gateway2", SEND, "in", f"{NAMED}/ctl/cmd", False),
+    ("gateway2", SEND, "in", f"{NAMED}/ctl/cmd", True),
     ("a-edge", SEND, "in", f"{NAMED}/air/x", False),
     ("r-edge", SEND, "in", f"{NAMED}/air/x", False),
     # a T2 itself never dials this gateway: its own name and the name of its router get nothing here, and command nobody
@@ -156,8 +161,22 @@ def acl():
     ("gateway2", SEND, "out", f"{OWN}/raw/x", False),
     ("gateway2", SEND, "in", f"{OWN}/air/x/tracks/v1", False),
     ("gateway2", SEND, "in", "xx/org/inter1/gone-edge/air/x/tracks/v1", False),           # removed here: not by way of another gateway either
-    ("gateway2", SEND, "in", "zz/replay/x", False),
-    ("gateway2", SEND, "in", "xx/other/x", False),                                     # the shared prefix is xx/org, not xx
+    ("gateway2", SEND, "in", "xx/org/inter1/gone-edge/raw/asterix/cat48", False),
+    ("gateway2", SEND, "in", "xx/org/gateway2/raw/x", False),                             # what a gateway keeps for itself
+    ("gateway2", SEND, "in", "xx/org/gateway2/ctl/x", False),
+    ("gateway2", SEND, "in", "xx/org/peer-lv/raw/asterix/cat48", False),                  # what its relay made of a partner's data
+    ("gateway2", SEND, "out", "xx/org/peer-lv/raw/asterix/cat48", False),
+    ("gateway2", SEND, "in", f"{T2}/air/_history/x", False),
+    ("gateway2", "reply", "in", "zz/replay/_backfill/x", False),
+    ("gateway2", "query", "in", "@/router/local", False),
+    # an edge that dials one of the two, a partner's data and what we share with a partner
+    ("gateway2", SEND, "in", "xx/unit/a-edge/raw/udp/x", True),
+    ("gateway2", SEND, "out", "xx/unit/a-edge/raw/udp/x", True),
+    ("gateway2", SEND, "in", "zz/replay/x", True),
+    ("gateway2", SEND, "out", "zz/replay/x", True),
+    ("gateway2", READ, "in", "**", True),
+    ("gateway2", SEND, "in", "from/xx/org/x", True),
+    ("gateway2", SEND, "out", "from/xx/org/x", True),
     # a certificate that is on no list
     ("stranger", SEND, "in", f"{OWN}/air/x/tracks/v1", False),
     ("stranger", READ, "in", f"{OWN}/air/x/tracks/v1", False),

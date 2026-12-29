@@ -128,6 +128,9 @@ for state_file in namespace-prefix data-topic-prefix; do
         rmdir "$path" 2>/dev/null || true
     fi
     [ -f "$path" ] || printf 'EFDI\n' >"$path"
+    # the console (group 10001) writes both. Here too, not only in service-perms.sh: an update at night has no root, and the owner may do this
+    chgrp 10001 "$path" 2>/dev/null || true
+    chmod g+rw "$path" 2>/dev/null || true
 done
 
 # zenoh-admin bind-mounts BUNDLE_DIR/identity :rw so the Certificates page can

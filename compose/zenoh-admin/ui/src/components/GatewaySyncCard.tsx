@@ -20,7 +20,7 @@ interface Sync {
 const field = 'mt-1 block rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm dark:border-white/15 dark:bg-hud-2'
 
 // Several gateways managed as one. They are equals: edit on any of them, the change gets the next version number and the others adopt it within a
-// minute or two. Shared: this list, Edge routers, Partners, the fleet intent, release rules, release signers, the TAK server rows,
+// minute or two. Shared: this list, Edge routers, Partners, Shared keys, the fleet intent, release rules, release signers, the TAK server rows,
 // the local console accounts. Local to each gateway: its certificate, Trusted peers, Gateway peers, Upstream limits, every secret, the SitaWare rows,
 // sessions and single sign-on accounts. The first list on a gateway says whether it joins a group (takes the group's settings) or starts one.
 export function GatewaySyncCard() {
@@ -54,7 +54,7 @@ export function GatewaySyncCard() {
     const what = first && join ? ' This gateway JOINS: its own settings and console accounts are replaced by the group\'s, so you will log in here with the group\'s accounts.' : ''
     ask({
       title: `Save ${members.length} gateway(s)?`, label: 'Save', danger: first && join === true,
-      body: <p>Every listed gateway will share Edge routers, Partners, the fleet intent, release rules, release signers, the TAK rows and the console accounts with this one.{what}</p>,
+      body: <p>Every listed gateway will share Edge routers, Partners, Shared keys, the fleet intent, release rules, release signers, the TAK rows and the console accounts with this one.{what}</p>,
       run: async () => {
         await putLoaded('/api/gateway-sync/members', first ? { members, join } : { members }, version)
         notify.success('Gateways saved'); seeded.current = false; void reload()
@@ -77,7 +77,7 @@ export function GatewaySyncCard() {
         <span className="text-xs font-normal text-muted">this gateway: {data.me || 'no certificate yet'} · settings version {data.version}{data.origin ? `, last changed on ${data.origin}` : ''}</span>
       </h3>
       <Help text="Edit on any gateway. The others adopt the change in a minute or two."
-        more="Shared: this list, Edge routers, Partners, fleet intent, release rules, release signers, the TAK server rows, and the local console accounts (name, role, password hash), so one login works on every gateway. Each gateway keeps its own certificate, Trusted peers, Gateway peers, Upstream limits, the SitaWare rows, sessions, single sign-on accounts and every secret (TAK client keys, the SitaWare export URL and passwords, link credentials). Every edge router is told to connect to every gateway listed here." />
+        more="Shared: this list, Edge routers, Partners, Shared keys, fleet intent, release rules, release signers, the TAK server rows, and the local console accounts (name, role, password hash), so one login works on every gateway. Each gateway keeps its own certificate, Trusted peers, Gateway peers, Upstream limits, the SitaWare rows, sessions, single sign-on accounts and every secret (TAK client keys, the SitaWare export URL and passwords, link credentials). Every edge router is told to connect to every gateway listed here." />
       {dialog}
       {load.error && <LoadView load={load} onRetry={reload}>{() => null}</LoadView>}
       {data.members.length > 0 && (

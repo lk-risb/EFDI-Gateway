@@ -17,12 +17,12 @@ for k, v in (("ZENOH_ADMIN_DB_USER", "test"), ("ZENOH_ADMIN_DB_PASSWORD", "test"
 from api import certs_inventory as ci  # noqa: E402
 
 
-def make(tmp_path, name="gateway1", key=None):
+def make(tmp_path, name="gateway1", key=None, days=30):
     key = key or ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
     now = datetime.datetime.now(datetime.timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject).public_key(key.public_key()).serial_number(255)
-            .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=30))
+            .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=days))
             .add_extension(x509.SubjectAlternativeName([x509.DNSName(name), x509.DNSName("gw.example")]), critical=False).sign(key, hashes.SHA256()))
     (tmp_path / "cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     (tmp_path / "key.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
@@ -50,3 +50,12 @@ def test_missing_and_garbage_files_are_reported_not_raised(tmp_path):
     (tmp_path / "bad.pem").write_text("not pem")
     assert ci.describe_certificate_file(str(tmp_path / "bad.pem"))["error"]
     assert ci.describe_key_file(str(tmp_path / "none.pem"), "x") == {"present": False}
+
+
+def test_the_dashboard_warns_before_the_end_by_the_life_of_the_certificate(tmp_path, monkeypatch):
+    """A certificate of 30 days renews itself when a third is left: a warning at 30 days would be there from its first day."""
+    from api import health
+    monkeypatch.setattr(health, "CERT_PATHS", [("pod-cert", str(tmp_path / "cert.pem"))])
+    for life, warn in ((30, 7), (365, 30), (1, 0)):
+        make(tmp_path, days=life)
+        assert [(c["name"], c["warn_days"]) for c in health._get_cert_expirations()] == [("pod-cert", warn)]

@@ -256,8 +256,8 @@ def run(args):
             print("tak_alert_layer Zenoh connect failed: {} — retry in {}s".format(exc, RECONNECT_S), flush=True)
             time.sleep(RECONNECT_S)
 
-    from protocols.vendors.random.feed_lease import FeedLease, gate_for_sender, target_id
-    sender.gate = gate_for_sender(FeedLease(session, TOPIC_ROOT, target_id("tak", hosts), TOPIC_ROOT.rsplit("/", 1)[-1]).start(), sender, "tak")      # the same lease as the CoT feed
+    from protocols.vendors.random.feed_lease import WARM_S, FeedLease, gate_for_sender, target_id
+    sender.gate = gate_for_sender(FeedLease(session, TOPIC_ROOT, target_id("tak", hosts), TOPIC_ROOT.rsplit("/", 1)[-1], warm_s=WARM_S).start(), sender, "tak")      # the same lease as the CoT feed
 
     subs = [
         subscribe(session, "{}/land/**".format(TOPIC_ROOT), make_acoustic_handler(sender, args.verbose)),

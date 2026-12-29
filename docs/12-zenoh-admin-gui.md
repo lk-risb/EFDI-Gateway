@@ -92,7 +92,7 @@ Host health (CPU, RAM, disk, load, network), core services, a small topology, su
 
 The routers this pod observes and their links, on a full-screen map (pan, zoom) with three views: **Device** (one device, its connections and what they reach), **Layers** (edge routers, gateway and C2 systems, upstream routers) and **Mesh**. Selecting a card shows details and traffic. Admins can set a display name (kept on this pod only). Expected but unheard edge routers show dashed grey. Routers are named by NetBird peer (`netbird status`); names and addresses are not published.
 
-The dashes on a link move the way most data goes; a quiet link stands still, and pointing at it shows both rates. A router's name comes from `${POD_STATE_DIR}/zenoh/device-names.json` (`{"192.0.2.65": "router-a"}`, optional), then from NetBird; without either, the map shows its router ID.
+The dashes on a link move the way most data goes; a quiet link stands still, and pointing at it shows both rates. A C2 system that gets our picture is always drawn as fed: TAK Server also sends our own tracks back. A router's name comes from `${POD_STATE_DIR}/zenoh/device-names.json` (`{"192.0.2.65": "router-a"}`, optional), then from NetBird; without either, the map shows its router ID.
 
 A selected card shows its downstream: C2 push and pull (average over 150 s), and the UDP streams into an edge router (reported by the router, unsigned).
 
@@ -126,7 +126,7 @@ Tabs: **Status** (version, **Update gateway now**, health check, logs, the other
 
 ### Gateways managed as one
 
-Gateways of one prefix are equals. They share the gateway list, Edge routers, Partners, fleet intent, release rules, release signers, TAK server rows and local accounts. Certificates, addresses, Trusted peers, Gateway peers, Upstream limits, SitaWare rows and history stay local.
+Gateways of one prefix are equals. They share the gateway list, Edge routers, Partners, Shared keys, fleet intent, release rules, release signers, TAK server rows and local accounts. Certificates, addresses, Trusted peers, Gateway peers, Upstream limits, SitaWare rows and history stay local.
 
 1. On an existing gateway add the new one (certificate name = console address).
 2. On the new gateway enter an existing member and choose **Join an existing group**. It takes that gateway's settings and accounts.
@@ -232,7 +232,7 @@ The access list is generated from these fields. A deny wins over an allow.
 - **Trusted peers** (strict mode): listed names keep full access; any other certificate gets nothing. A listed upstream router may also deliver partner keys, but cannot write into this pod's own root. Names ending in `-edge` are not allowed. A missing upstream name cuts the uplink.
 - **Partners** may read the data root (or their scope) and write only `<inbound>/<name>/**`. The router matches a certificate by name only: a second trusted CA can issue a partner's name. The page warns. Use one router per partner CA.
 - **Upstream limits** deny `put`, `delete`, `reply` and liveliness for the listed prefixes (`raw`, `ctl`, `_meta`, `_history`, `_backfill`; anything covering track views needs `; confirm-tracks`). Save shows which keys of the last 24 h each limit would stop: read it before saving.
-- **Gateway peers** have both directions on the prefix, never writes into the own root or `raw`, `ctl`, `_history`, `_backfill`.
+- **Gateway peers** carry everything the swarm may bring, in both directions: Zenoh sends data over one path only, and that can be this link. So the raw data and status of edge routers, partner data, Shared keys and signed commands cross it. Never writes into the own root, `raw` and `ctl` of a gateway itself, `_history` or `_backfill`. Raw data of the edges then also uses the line between the sites.
 - **Leases**: `<prefix>/_lease/**` is liveliness only and lets gateways agree who feeds. The swarm router needs the same rule.
 - A certificate name is matched exactly, never by pattern. `gateway<N>` and `<name>-edge` are the naming rule; update edge routers before you change a gateway name.
 
@@ -271,7 +271,6 @@ The **Integrations** tab edits `.env` keys per integration, the SitaWare rows an
 |---|---|
 | Admin Users | accounts and roles |
 | Certificates | tabs Status, Replace certificates, Enrollment (invitations) |
-| Publish Script | build a publish command for tests |
 | Changes | history of config revisions: applied, rejected, rolled back |
 | Logs | live logs of services |
 | Shell | audited shell in the router container |

@@ -387,9 +387,9 @@ def run(prefix: str = "NFFI_LAYER", builder=None, label: str = "NFFI", descripti
             print("{} layer Zenoh connect failed: {} - retry in 10s".format(label, exc), flush=True)
             time.sleep(10)
 
-    from protocols.vendors.random.feed_lease import FeedLease, target_id
+    from protocols.vendors.random.feed_lease import WARM_S, FeedLease, target_id
     _targets = [(t.rpartition(":")[0], t.rpartition(":")[2]) for t in args.connect] or [("listen", args.port)]
-    feed.gate = FeedLease(session, TOPIC_ROOT, target_id(label.lower(), _targets), TOPIC_ROOT.rsplit("/", 1)[-1]).start().holding
+    feed.gate = FeedLease(session, TOPIC_ROOT, target_id(label.lower(), _targets), TOPIC_ROOT.rsplit("/", 1)[-1], warm_s=WARM_S).start().holding
     for topic in TOPICS:
         subscribe(session, topic, sample_handler(feed))
     retry_s = float(env("RECONNECT_S", "10"))

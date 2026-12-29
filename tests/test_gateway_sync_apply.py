@@ -15,7 +15,7 @@ from api import control, deploy_credentials, edge_control, edge_removal, fleet_i
 def here(monkeypatch, tmp_path):
     """This gateway with every place a section is written to replaced by a record."""
     done = types.SimpleNamespace(rules=[], intents=[], wanted=[], rows=[], calls=[], configs=[], result={"status": "applied"}, signers=tmp_path / "allowed_signers")
-    fields = types.SimpleNamespace(model_dump=lambda: {"edge_routers": ["old-edge"], "partners": ["old"], "mtls_port": 7447})
+    fields = types.SimpleNamespace(model_dump=lambda: {"edge_routers": ["old-edge"], "partners": ["old"], "share_keys": [], "mtls_port": 7447})
 
     async def load_intent(_db):
         return {"release": "v1", "state": "complete", "note": "all done", "version": 3}
@@ -74,8 +74,8 @@ def test_only_the_changed_list_of_systems_is_written_and_started(here):
 
 
 def test_the_edge_routers_of_the_group_replace_ours_and_a_refused_config_is_said(here):
-    theirs = doc(config={"edge_routers": ["new-edge"], "partners": []})
-    assert here.apply(theirs) == [] and here.configs == [{"edge_routers": ["new-edge"], "partners": [], "mtls_port": 7447, "removed_edges": ["old-edge"]}]
+    theirs = doc(config={"edge_routers": ["new-edge"], "partners": [], "share_keys": ["from/xx/org/**"]})
+    assert here.apply(theirs) == [] and here.configs == [{"edge_routers": ["new-edge"], "partners": [], "share_keys": ["from/xx/org/**"], "mtls_port": 7447, "removed_edges": ["old-edge"]}]
     for status in ("rejected", "rolled_back", "failed"):
         here.result = {"status": status, "error": "router is down"}
         assert here.apply(theirs) == [f"config: {status} router is down"]

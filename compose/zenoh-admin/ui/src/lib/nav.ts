@@ -8,7 +8,7 @@ const OVERVIEW = [P('/', 'Dashboard'), P('/topology', 'Topology'), P('/flow', 'L
   P('/terminal', 'Terminal'), P('/apps', 'Applications')]
 const OPERATE = [P('/gateways', 'Gateways', 'admin'), P('/edge-routers', 'Edge routers', 'admin'), P('/router-settings', 'Router settings', 'admin'), P('/runtime', 'Runtime Control', 'admin')]
 const ADMINISTRATION = [P('/admin-users', 'Admin Users', 'superadmin'), P('/certificates', 'Certificates', 'superadmin'),
-  P('/publish-builder', 'Publish Script', 'superadmin'), P('/changes', 'Changes', 'admin'), P('/logs', 'Logs', 'admin'),
+  P('/changes', 'Changes', 'admin'), P('/logs', 'Logs', 'admin'),
   P('/shell', 'Shell', 'superadmin', true), P('/audit-log', 'Audit Logs', 'superadmin')]
 const CLUSTER = [P('/apps', 'Applications'), P('/cluster', 'Cluster')]
 const OTHER = [P('/ui-settings', 'WebUI settings', 'admin'), P('/login', 'Sign in')]

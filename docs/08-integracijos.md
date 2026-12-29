@@ -252,7 +252,7 @@ Peer'io track'ai pažymėti `_src: peer-<name>:…`, uid `peer-<name>-…`; `tra
 
 Griežtą prieigos kontrolę tiesiogiai prisijungusiam svetimam router'iui duoda Partners laukas Router settings puslapyje ([12 dok.](12-zenoh-admin-valdymo-skydas.md)).
 
-**Dalijimasis mūsų track'ais.** `${POD_STATE_DIR}/integrations/release/out-targets.json`: `{"targets": [{"name", "key", "format": "tak_cot", "ping", "site", "min_s"}]}`. Kiekvienas target'as turi savo sesiją, raktą ir release vardą `out-<name>`. Galioja release rules ir twin sulaikymas. Peer'io paties track'ai niekada negrąžinami. Raktams nustatykite Router settings lauką „Shared keys (to a partner)“.
+**Dalijimasis mūsų track'ais.** `${POD_STATE_DIR}/integrations/release/out-targets.json`: `{"targets": [{"name", "key", "format": "tak_cot", "ping", "site", "min_s"}]}`. Kiekvienas target'as turi savo sesiją, raktą ir release vardą `out-<name>`. Galioja release rules ir twin sulaikymas. Peer'io paties track'ai niekada negrąžinami. Visiems gateway'ams duokite tuos pačius target'us: kiekvienas siunčia savo root'o track'us. Raktams nustatykite Router settings lauką „Shared keys (to a partner)“.
 
 ### Edge'ų išversti track'ai
 
@@ -269,7 +269,7 @@ Edge'as, kuris pats verčia ASTERIX (jame `EDGE_TRANSLATE=1`), įrašomas ir į 
 
 ### Keli gateway'ai vienam C2
 
-Į kiekvieną C2 instanciją siunčia tik vienas gateway'as. Kiti laukia ir perima. Siunčia žemiausias gyvas lease token'as `<prefix>/_lease/c2-feeder/<target>/<priority>-<name>` (`C2_FEED_PRIORITY`, numatyta 100, laimi mažesnis). Per TLS TAK lease susiejamas su serverio sertifikatu. Per plain TCP kiekviename gateway'e nustatykite tą patį `TAK_FEED_ID` (`SITAWARE_FEED_ID`, `NFFI_FEED_ID`, `FFI_FEED_ID`). Jei gateway'ai vienas kito nemato, siunčia abu. SitaWare duokite po vieną NVG prenumeratą kiekvienam gateway'ui arba vieną adresą per HAProxy ([06](06-atak-ir-sitaware-saranka.md), keli gateway'ai). Feed'ui, kurį SitaWare pasiima pati, iš naujo paleistas gateway'as savo token'o neskelbia, kol nepraeina `C2_FEED_WARM_S` (3900 s) arba kol feed'ą teikia kitas. Tie patys lease (`translate`, `C2_FEED_SETTLE_S`) leidžia tik vienam gateway'ui perrašyti raktus kiekvienam peer ar edge šaltiniui.
+Į kiekvieną C2 instanciją siunčia tik vienas gateway'as. Kiti laukia ir perima. Siunčia žemiausias gyvas lease token'as `<prefix>/_lease/c2-feeder/<target>/<priority>-<name>` (`C2_FEED_PRIORITY`, numatyta 100, laimi mažesnis). Per TLS TAK lease susiejamas su serverio sertifikatu. Per plain TCP kiekviename gateway'e nustatykite tą patį `TAK_FEED_ID` (`SITAWARE_FEED_ID`, `NFFI_FEED_ID`, `FFI_FEED_ID`). Jei gateway'ai vienas kito nemato, siunčia abu. SitaWare duokite po vieną NVG prenumeratą kiekvienam gateway'ui arba vieną adresą per HAProxy ([06](06-atak-ir-sitaware-saranka.md), keli gateway'ai). Tie patys lease (`translate`, `C2_FEED_SETTLE_S`) leidžia tik vienam gateway'ui perrašyti raktus kiekvienam peer ar edge šaltiniui. Iš naujo paleistas gateway'as savo token'ų neskelbia, kol nepraeina `C2_FEED_WARM_S` (3900 s) arba kol lease neturi joks kitas gateway'as. Todėl feed'ai ir šaltiniai pereina kartu: feed'e yra tik tai, ką perrašo jo paties gateway'as.
 
 ## Prieš prijungiant feed'ą
 

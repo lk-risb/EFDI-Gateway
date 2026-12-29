@@ -38,10 +38,6 @@ TLS_PROFILES = {
     # exact paths and then applies this profile name, so change neither without the other.
     "efdi": {
         "label": "EFDI",
-        "publish_cert_dir": "efdi",
-        "publish_root_ca": "efdi-ca-root.pem",
-        "publish_client_cert": "{client_cn}-cert.pem",
-        "publish_client_key": "{client_cn}-key.pem",
         "listen_certificate": "/etc/zenoh/tls/pod-cert.pem",
         "listen_private_key": "/etc/zenoh/tls/pod-key.pem",
         "connect_certificate": "/etc/zenoh/tls/pod-cert.pem",
@@ -60,10 +56,6 @@ TLS_PROFILES = {
     "plaintext": {
         "label": "Plaintext (tests only)",
         "plaintext": True,
-        "publish_cert_dir": None,
-        "publish_root_ca": None,
-        "publish_client_cert": None,
-        "publish_client_key": None,
         "listen_certificate": "",
         "listen_private_key": "",
         "connect_certificate": "",

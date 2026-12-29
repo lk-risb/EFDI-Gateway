@@ -80,7 +80,7 @@ backend sitaware_feed
 - `/feeding` login'o nereikia. Feed'ą teikiantis gateway'as atsako 200, budintis atsako 503.
 - Be HAProxy budintis gateway'as atsako **tuščiu** dokumentu, ir SitaWare išvalo žemėlapį. Niekada nedėkite kelių gateway'ų vien po vienu DNS vardu.
 - Gavęs header'į `X-Feed-Failover`, jis atsako 503, todėl tuščias dokumentas pro HAProxy nepraeina.
-- Iš naujo paleistas gateway'as laukia 65 minutes (`C2_FEED_WARM_S`) ir tik tada perima feed'ą: lėčiausias šaltinis siunčia kartą per valandą. Tuo metu feed'ą teikia kitas. Jei kito gateway'o nėra, feed'ą teikia iš karto, o lėti objektai grįžta, kai šaltinis juos vėl atsiunčia.
+- Iš naujo paleistas gateway'as laukia 65 minutes (`C2_FEED_WARM_S`) ir tik tada perima feed'us ir edge router'ius: lėčiausias šaltinis siunčia kartą per valandą. Tuo metu feed'ą teikia kitas. Jei kito gateway'o nėra, feed'ą teikia iš karto, o lėti objektai grįžta, kai šaltinis juos vėl atsiunčia.
 - Visi gateway'ai turi turėti tą patį feed'o naudotoją, slaptažodį, kelią ir port'ą ir būti narių sąraše (Gateway Sync arba `EFDI_LEASE_MEMBERS`).
 - Feed'as per HTTPS: prie `bind` pridėkite `ssl crt <failas>`, prie kiekvieno `server` pridėkite `ssl verify required ca-file <CA failas>`.
 

@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/card'
 import { LoadView } from '@/components/ui/load-view'
 import { useLoad } from '@/hooks/useLoad'
 import { apiJson, errorMessage } from '@/lib/api'
-import { attention, type AttentionInput, type Item } from '@/lib/attention'
+import { attention, type AttentionInput, type CertLeft, type Item } from '@/lib/attention'
 import type { Load } from '@/lib/load'
 import { notify } from '@/lib/notify'
 import { fetchTopology } from '@/lib/topology'
@@ -45,7 +45,7 @@ interface Health {
   system: {
     cpu_percent: number | null; mem_used_mb: number; mem_total_mb: number; disk_used_gb: number; disk_total_gb: number; uptime_seconds: number
     load_avg: [number, number, number]; net_rx_bytes_per_sec: number | null; net_tx_bytes_per_sec: number | null
-    certs: { name: string; expires_at: string; days_remaining: number }[]
+    certs: (CertLeft & { expires_at: string })[]
   }
 }
 interface DataStats {

@@ -2,7 +2,7 @@
 
 Each gateway keeps the console. The settings that must be the same everywhere form one shared document:
   members        the gateways themselves (certificate name and console URL)
-  config         Edge routers and Partners (read-only) of the router config
+  config         Edge routers, Partners (read-only) and Shared keys of the router config
   intent         the fleet intent: settings, release, canaries, waves (its own version number travels with it)
   release_rules  the onward release rules
   signers        who may sign a release tag
@@ -83,6 +83,7 @@ _LAST_COUNTER: dict[str, int] = {}
 _CONSOLE_CA: dict[str, str] = {}                  # member name -> the CA of its console (ask)
 _CADDY_CA_URL = "http://127.0.0.1:2019/pki/ca/local"     # Caddy's own admin address, only on this host
 SECTIONS = ("members", "config", "intent", "release_rules", "signers", "endpoints", "users")
+CONFIG_KEYS = ("edge_routers", "partners", "share_keys")
 OPTIONAL_SECTIONS = ("users",)                     # absent in a document from a gateway on older code: that part is left alone
 _BCRYPT = re.compile(r"\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}")       # the only scheme of deps.pwd_ctx
 _LOCAL_ONLY_ROW_KEYS = ("cert", "key", "ca")       # file paths of a TAK row's own certificate: per gateway
@@ -160,7 +161,7 @@ def _items(doc: dict) -> dict[tuple[str, str], object]:
     """The document as separate settings, so that changes of different ones never replace each other."""
     out: dict[tuple[str, str], object] = {}
     out.update((("members", m["name"].lower()), m) for m in doc["members"])
-    out.update(((f"config.{k}", v), v) for k in ("edge_routers", "partners") for v in doc["config"][k])
+    out.update(((f"config.{k}", v), v) for k in CONFIG_KEYS for v in doc["config"].get(k, []))
     out.update((("release_rules", _items_key("release_rules", r)), r) for r in doc["release_rules"])
     out.update((("signers", line), line) for line in doc["signers"].splitlines())
     out.update((("endpoints", str(r.get("name"))), r) for r in doc["endpoints"]["tak"])
@@ -227,7 +228,7 @@ def merge(base: dict, mine: dict, theirs: dict) -> tuple[dict, list[str]]:
         intent["version"] = max(mine["intent"]["version"], theirs["intent"]["version"]) + 1
     merged = {**theirs,
               "members": clean_members(section("members")),
-              "config": {k: sorted(section(f"config.{k}")) for k in ("edge_routers", "partners")},
+              "config": {k: sorted(section(f"config.{k}")) for k in CONFIG_KEYS},
               "intent": intent,
               "release_rules": section("release_rules"),
               "signers": "".join(line + "\n" for line in section("signers")),
@@ -303,7 +304,7 @@ def check_doc(doc) -> dict:
             or len(json.dumps(doc)) > MAX_DOC_BYTES):
         raise ValueError("not a shared settings document")
     config, intent = doc["config"], doc["intent"]
-    if (not isinstance(config, dict) or set(config) != {"edge_routers", "partners"}
+    if (not isinstance(config, dict) or not {"edge_routers", "partners"} <= set(config) <= set(CONFIG_KEYS)      # older code has no share_keys
             or not all(isinstance(config[k], list) and all(isinstance(v, str) for v in config[k]) for k in config)):
         raise ValueError("bad config section")
     if not isinstance(intent, dict) or not isinstance(intent.get("version"), int) or not isinstance(intent.get("settings"), dict) or not isinstance(intent.get("canaries"), list):
@@ -464,9 +465,9 @@ async def local_doc(db: AsyncSession, state: dict) -> dict:
     from .release_signers import read_signers
     try:
         fields = router_config.read_fields()
-        config = {"edge_routers": sorted(fields.edge_routers), "partners": sorted(fields.partners)}
+        config = {k: sorted(getattr(fields, k)) for k in CONFIG_KEYS}
     except (OSError, ValueError, KeyError, TypeError, IndexError):
-        config = {"edge_routers": [], "partners": []}
+        config = {k: [] for k in CONFIG_KEYS}
     intent = await load_intent(db)
     return {
         "members": clean_members(state.get("members") or []),
@@ -531,7 +532,7 @@ async def apply_doc(db: AsyncSession, doc: dict, mine: dict, state: dict) -> lis
     if doc["config"] != mine["config"]:
         try:
             fields = router_config.read_fields()
-            wanted = router_config.ConfigFields(**{**fields.model_dump(), "edge_routers": doc["config"]["edge_routers"], "partners": doc["config"]["partners"]})
+            wanted = router_config.ConfigFields(**{**fields.model_dump(), **doc["config"]})
             from . import edge_removal, fleet_inventory
             wanted = edge_removal.with_removed(wanted)
             router_access.refuse_if_required(wanted)
@@ -644,6 +645,7 @@ async def sync_once(now: float | None = None, post=_post) -> dict:
                     continue
                 doc = check_doc(payload["doc"])
                 refused = doc.pop("refused", "")
+                doc["config"] = {**mine["config"], **doc["config"]}      # what older code does not carry stays as it is here
                 if not any(m["name"].lower() == me.lower() for m in doc["members"]):
                     last[name]["note"] = "their member list does not name this gateway: not adopted"
                     continue
