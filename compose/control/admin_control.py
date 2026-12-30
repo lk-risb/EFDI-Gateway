@@ -11,7 +11,6 @@ entrypoints.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import json
@@ -21,14 +20,12 @@ import re
 import secrets
 import signal
 import socketserver
-import ssl
 import subprocess
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib import request as urllib_request
 from urllib.parse import quote, unquote, urlparse
 
 import backup_run
@@ -73,8 +70,6 @@ SHELL_CONTAINER = os.environ.get("ZENOH_ROUTER_CONTAINER", "efdi-pod-zenoh-route
 SHELL_MAX_SECONDS = 5 * 60
 LOG_TAIL_BYTES = 256 * 1024
 CONFIG_VALIDATE_MAX_BYTES = 256 * 1024
-SITAWARE_HQ_NVG_HEALTH_MAX_BYTES = 64 * 1024
-SITAWARE_HQ_NVG_PULL_STALE_SECONDS = 60.0
 _ROUTER_CA_CERT_VALUE = os.environ.get("EFDI_ROUTER_CA_CERT_PATH", "")
 _ROUTER_CA_KEY_VALUE = os.environ.get("EFDI_ROUTER_CA_KEY_PATH", "")
 _ROUTER_CA_CHAIN_VALUE = os.environ.get("EFDI_ROUTER_CA_CHAIN_PATH", "")
@@ -148,19 +143,6 @@ _KINDS = {name: _KIND_OF_GROUP.get(group, "bridge") for name, group, _ in SERVIC
 SERVICE_DIRECTION = {name: direction for name, _, _, direction, *_ in _SERVICES if direction}
 
 
-def _service_kind(name: str, source: str) -> str:
-    """For supervisor.py, which is shared with a repository whose agent works out the role from both arguments."""
-    return _KINDS[name]
-
-
-_SERVICE_REQUIRED_KEYS = {
-    "nffi_layer": ("NFFI_LAYER_CONNECT",),
-    "ffi_layer": ("FFI_LAYER_CONNECT",),
-    "nffi-bridge": ("NFFI_HOST", "NFFI_PORT"),
-    "ffi-bridge": ("FFI_HOST", "FFI_PORT"),
-}
-
-
 # Operational values are editable from the UI.  Secret values are accepted
 # and written but are never returned by GET.  Prefix matching is intentionally
 # narrow: arbitrary environment variables would become an injection surface.
@@ -191,7 +173,6 @@ EDITABLE_EXACT = {
     "ZENOH_LOG", "EFDI_OVERLAY",
     "MQTT_HOST", "MQTT_PORT", "MQTT_TOPIC", "MQTT_USER", "MQTT_PASS", "MQTT_TLS",
     "MQTT_QOS", "MQTT_CLIENT_ID", "MQTT_INPUT_TOPIC",
-    "SPARKPLUG_INPUT_TOPIC", "SPARKPLUG_MAX_NODES",
     "STANAG4609_SRT_URL", "STANAG4609_SOURCE",
     "STANAG4609_VIDEO_RELAY_ENABLE", "STANAG4609_VIDEO_PATH",
     "CAP_INPUT_TOPIC", "CAP_ACTIVE_ONLY",
@@ -293,107 +274,6 @@ def _pid_record(name: str) -> tuple[int | None, bool]:
     if pid <= 0:
         return None, True
     return pid, True
-
-
-def _nonnegative_int(value: object) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        return None
-    return value
-
-
-def _nonnegative_number(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-        return None
-    return float(value)
-
-
-def _classify_sitaware_hq_nvg_health(health: object) -> tuple[str, dict]:
-    """Reduce the local feed health response to non-sensitive runtime details."""
-    if not isinstance(health, dict) or health.get("status") != "ok":
-        return "health-unavailable", {}
-    feed_requests = health.get("feed_requests")
-    if not isinstance(feed_requests, dict):
-        return "health-unavailable", {}
-
-    tracks = _nonnegative_int(health.get("tracks"))
-    successful = _nonnegative_int(feed_requests.get("successful_requests"))
-    unauthorized = _nonnegative_int(feed_requests.get("unauthorized_requests"))
-    age = _nonnegative_number(feed_requests.get("seconds_since_last_success"))
-    last_success = feed_requests.get("last_successful_request")
-    last_unauthorized = feed_requests.get("last_unauthorized_request")
-    if tracks is None or successful is None or unauthorized is None:
-        return "health-unavailable", {}
-    if last_success is not None and not isinstance(last_success, str):
-        return "health-unavailable", {}
-    if last_unauthorized is not None and not isinstance(last_unauthorized, str):
-        return "health-unavailable", {}
-
-    details = {
-        "tracks": tracks,
-        "successful_requests": successful,
-        "unauthorized_requests": unauthorized,
-        "last_successful_request": last_success,
-        "last_unauthorized_request": last_unauthorized,
-        "seconds_since_last_success": age,
-    }
-    unauthorized_is_latest = (
-        last_unauthorized is not None
-        and (last_success is None or last_unauthorized > last_success)
-    )
-    if unauthorized_is_latest:
-        return "auth-failed", details
-    if successful == 0:
-        return "waiting-for-client", details
-    if age is None:
-        return "health-unavailable", {}
-    if age > SITAWARE_HQ_NVG_PULL_STALE_SECONDS:
-        return "client-stale", details
-    return "client-connected", details
-
-
-def _probe_sitaware_hq_nvg(values: dict[str, str]) -> object | None:
-    """Read the authenticated feed health endpoint over host loopback only."""
-    try:
-        port = int(values.get("SITAWARE_HQ_NVG_PORT", "8088"))
-    except ValueError:
-        return None
-    if not 1 <= port <= 65535:
-        return None
-
-    use_tls = bool(
-        values.get("SITAWARE_HQ_NVG_TLS_CERT")
-        and values.get("SITAWARE_HQ_NVG_TLS_KEY")
-    )
-    scheme = "https" if use_tls else "http"
-    headers = {"Accept": "application/json"}
-    username = values.get("SITAWARE_HQ_NVG_USER", "")
-    password = values.get("SITAWARE_HQ_NVG_PASS", "")
-    if username or password:
-        token = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
-        headers["Authorization"] = f"Basic {token}"
-    request = urllib_request.Request(
-        f"{scheme}://127.0.0.1:{port}/healthz",
-        headers=headers,
-    )
-    kwargs: dict[str, object] = {"timeout": 1.0}
-    if use_tls:
-        # This probe never leaves host loopback; deployment certificates usually
-        # identify the externally reachable feed address rather than 127.0.0.1.
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        kwargs["context"] = context
-    try:
-        with urllib_request.urlopen(request, **kwargs) as response:
-            body = response.read(SITAWARE_HQ_NVG_HEALTH_MAX_BYTES + 1)
-            if response.status != 200 or len(body) > SITAWARE_HQ_NVG_HEALTH_MAX_BYTES:
-                return None
-    except (OSError, ValueError):
-        return None
-    try:
-        return json.loads(body)
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
 
 
 def _pid_is_service(pid: int, name: str) -> bool:
@@ -514,10 +394,6 @@ def _service_status(name: str) -> dict:
     if name in _BUNDLE_CHILD_PIDFILES:
         return _bundle_status(name)
     pid, pid_file_present = _pid_record(name)
-    values = _read_env()
-    required = _SERVICE_REQUIRED_KEYS.get(name, ())
-    if required and not all(values.get(key, "") for key in required):
-        return {"name": name, "running": False, "status": "needs-config", "pid": None}
     # A blocked service that is somehow still running is reported as running:
     # the live process is the more useful fact, and stopping it stays possible.
     reason = _blocked_reason(name)
@@ -538,17 +414,6 @@ def _service_status(name: str) -> dict:
             return {"name": name, "running": False, "status": "unavailable", "pid": None}
     pid_alive = pid is not None and Path(f"/proc/{pid}").exists() and _pid_is_service(pid, name)
     if pid_alive:
-        if name == "sitaware-hq-nvg":
-            status, details = _classify_sitaware_hq_nvg_health(
-                _probe_sitaware_hq_nvg(values)
-            )
-            return {
-                "name": name,
-                "running": True,
-                "status": status,
-                "pid": pid,
-                "details": details,
-            }
         return {"name": name, "running": True, "status": "running", "pid": pid}
     if pid_file_present:
         return {"name": name, "running": False, "status": "crashed", "pid": pid}
@@ -569,17 +434,9 @@ def _prometheus_metrics() -> str:
         "# HELP efdi_service_up Service running state (1=running, 0=not).",
         "# TYPE efdi_service_up gauge",
     ]
-    statuses = [(name, _service_status(name)) for name, _, _ in SERVICE_SPECS]
-    for name, status in statuses:
-        kind = _KINDS[name]
-        up = 1 if status.get("running") else 0
-        lines.append(f'efdi_service_up{{service="{name}",kind="{kind}"}} {up}')
-    lines.append("# HELP efdi_service_tracks Live tracks reported by the service.")
-    lines.append("# TYPE efdi_service_tracks gauge")
-    for name, status in statuses:
-        tracks = (status.get("details") or {}).get("tracks")
-        if isinstance(tracks, (int, float)) and not isinstance(tracks, bool):
-            lines.append(f'efdi_service_tracks{{service="{name}"}} {tracks}')
+    for name, _, _ in SERVICE_SPECS:
+        up = 1 if _service_status(name).get("running") else 0
+        lines.append(f'efdi_service_up{{service="{name}",kind="{_KINDS[name]}"}} {up}')
     return "\n".join(lines) + "\n"
 
 

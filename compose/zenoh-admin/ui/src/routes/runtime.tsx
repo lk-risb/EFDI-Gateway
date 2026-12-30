@@ -32,21 +32,12 @@ type RuntimeData = {
   env_file: string
   control_port: number
 }
-type ServiceDetails = {
-  tracks?: number
-  successful_requests?: number
-  unauthorized_requests?: number
-  last_successful_request?: string | null
-  last_unauthorized_request?: string | null
-  seconds_since_last_success?: number | null
-  reason?: string
-}
 type ServiceState = {
   name: string
   running: boolean
   status: string
   pid: number | null
-  details?: ServiceDetails
+  details?: { reason?: string }
 }
 type CatalogItem = {
   name: string
@@ -73,11 +64,6 @@ const KIND_STYLE: Record<string, string> = {
 const KIND_RANK: Record<string, number> = { layer: 0, protocol: 1, bridge: 2, infrastructure: 3 }
 
 function servicePresentation(state: ServiceState | undefined, selected: boolean) {
-  if (state?.status === 'auth-failed') return { label: 'HQ auth failed', text: 'text-critical', dot: 'bg-red-500' }
-  if (state?.status === 'client-stale') return { label: 'HQ pull stale', text: 'text-critical', dot: 'bg-red-500' }
-  if (state?.status === 'waiting-for-client') return { label: 'no HQ pulls', text: 'text-warning', dot: 'bg-amber-400' }
-  if (state?.status === 'health-unavailable') return { label: 'health unavailable', text: 'text-warning', dot: 'bg-amber-400' }
-  if (state?.status === 'client-connected') return { label: 'HQ connected', text: 'text-nominal', dot: 'bg-emerald-400' }
   if (state?.running) return { label: 'running', text: 'text-nominal', dot: 'bg-emerald-400' }
   if (state?.status === 'needs-config') return { label: 'needs config', text: 'text-warning', dot: 'bg-amber-400' }
   if (state?.status === 'crashed') return { label: 'crashed', text: 'text-critical', dot: 'bg-red-500' }
@@ -86,19 +72,9 @@ function servicePresentation(state: ServiceState | undefined, selected: boolean)
 }
 
 function serviceTelemetry(state: ServiceState | undefined) {
-  const details = state?.details
-  if (!details) return ''
-  const parts: string[] = []
   // Name the missing setting instead of leaving a service that cannot start
   // looking like one that merely happens to be down.
-  if (state?.status === 'needs-config' && details.reason) parts.push(details.reason)
-  if (details.tracks !== undefined) parts.push(`${details.tracks} tracks`)
-  if (state?.status === 'waiting-for-client') parts.push('no successful HQ pulls')
-  if (state?.status === 'auth-failed') parts.push(`${details.unauthorized_requests ?? 0} rejected pulls`)
-  if ((state?.status === 'client-connected' || state?.status === 'client-stale') && details.seconds_since_last_success != null) {
-    parts.push(`last HQ pull ${Math.round(details.seconds_since_last_success)}s ago`)
-  }
-  return parts.length ? ` · ${parts.join(' · ')}` : ''
+  return state?.status === 'needs-config' && state.details?.reason ? ` · ${state.details.reason}` : ''
 }
 
 

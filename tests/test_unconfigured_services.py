@@ -33,6 +33,7 @@ SETTINGS = {
     "tracker port alone": {"CAT62_PORT": "50062"},
     "sitaware": {"NFFI_HOST": "192.0.2.9", "NFFI_PORT": "4000", "FFI_HOST": "192.0.2.9", "FFI_PORT": "4001", "SITAWARE_HQ_NVG_PORT": "8088"},
     "sitaware without a port": {"NFFI_HOST": "192.0.2.9", "FFI_HOST": "192.0.2.9"},
+    "listen only": {"NFFI_LAYER_PORT": "4100", "FFI_LAYER_PORT": "4101"},
     "uav": {"STANAG4586_PROFILE": "legacy_ed3_approx", "STANAG4586_ZENOH_RAW": "1"},
     "uav, raw key off": {"STANAG4586_PROFILE": "legacy_ed3_approx", "STANAG4586_ZENOH_RAW": "0"},
 }
@@ -96,6 +97,42 @@ def test_a_receiver_that_runs_is_reported_also_without_its_setting(gateway, monk
     monkeypatch.setattr(services, "_prereqs", lambda: {"asterix": (False, "no port")})
     (gateway / "asterix-cat48.pid").write_text(str(os.getpid()))
     assert services._service_status("asterix")["status"] == "running"
+
+
+def with_settings(tmp_path, monkeypatch, settings):
+    """The status as the agent sees it, with start.sh's own answer for these settings."""
+    ready = ask(tmp_path, settings)
+    monkeypatch.setattr(services, "PID_DIR", tmp_path)
+    monkeypatch.setattr(services, "_read_env", lambda: settings)
+    monkeypatch.setattr(services, "_prereqs", lambda: {name: (ok, "not set") for name, (ok, _) in ready.items()})
+    return lambda name: services._service_status(name)["status"]
+
+
+@pytest.mark.parametrize("name, settings", [
+    ("nffi_layer", SETTINGS["listen only"]),
+    ("ffi_layer", SETTINGS["listen only"]),
+    ("nffi-bridge", SETTINGS["sitaware"]),
+    ("ffi-bridge", SETTINGS["sitaware"]),
+])
+def test_a_feed_that_start_sh_starts_is_judged_by_its_process(tmp_path, monkeypatch, name, settings):
+    status = with_settings(tmp_path, monkeypatch, settings)
+    assert status(name) == "stopped"
+    (tmp_path / f"{name}.pid").write_text("999999999")
+    assert status(name) == "crashed"
+    source = services.SERVICE_SOURCES[name]
+    here = subprocess.Popen([sys.executable, "-c", "import sys; print(flush=True); sys.stdin.read()", source],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        here.stdout.readline()
+        (tmp_path / f"{name}.pid").write_text(str(here.pid))
+        assert status(name) == "running"
+    finally:
+        here.communicate()
+
+
+@pytest.mark.parametrize("name", ["nffi_layer", "ffi_layer", "nffi-bridge", "ffi-bridge"])
+def test_a_feed_without_its_settings_needs_config(tmp_path, monkeypatch, name):
+    assert with_settings(tmp_path, monkeypatch, {})(name) == "needs-config"
 
 
 def test_the_pid_file_of_a_service_that_is_not_set_up_goes_and_the_others_stay(tmp_path):

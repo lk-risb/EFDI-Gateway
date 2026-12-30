@@ -64,8 +64,6 @@ export function attention(input: AttentionInput): Item[] {
     if (!selected.has(s.name)) continue
     if (s.status === 'crashed') add('bad', `Service ${s.name} crashed.`, '/runtime')
     else if (s.status === 'needs-config') unset.push(s.name)
-    else if (s.status === 'auth-failed') add('warn', `Service ${s.name}: the headquarters sign-in fails.`, '/runtime')
-    else if (s.status === 'client-stale') add('warn', `Service ${s.name}: headquarters stopped reading it.`, '/runtime')
     else if (!s.running) add('bad', `Service ${s.name} is stopped.`, '/runtime')
   }
 

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 os.environ.setdefault("ZENOH_ADMIN_DB_USER", "test")
@@ -7,6 +8,8 @@ os.environ.setdefault("PARTNER_NAMESPACE", "hq")
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compose" / "zenoh-admin"))
 
@@ -60,3 +63,23 @@ def test_every_listed_edge_is_listened_to_once_and_again_on_a_new_session():
     assert asked == ["xx/a-edge/_meta/streams", "xx/b-edge/_meta/streams"]
     downstream.listen_to(session, ["xx/a-edge"], set())
     assert asked[2:] == ["xx/a-edge/_meta/streams"]
+
+
+def test_the_traffic_to_the_c2_systems_is_measured_with_no_browser_open(monkeypatch):
+    from api import topology
+    looked = []
+
+    async def own_fact(session):
+        return {"trust_chain": None}
+
+    async def one_round(seconds):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(topology, "_own_fact", own_fact)
+    monkeypatch.setattr(topology, "_record_own_fact", lambda fact: None)
+    monkeypatch.setattr(topology, "listen_to", lambda *args: None)
+    monkeypatch.setattr(topology, "c2_nodes", lambda: looked.append(1) or [])
+    monkeypatch.setattr(topology.asyncio, "sleep", one_round)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(topology._publish_loop(SimpleNamespace(close=lambda: None)))
+    assert looked == [1]

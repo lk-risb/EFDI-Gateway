@@ -20,76 +20,10 @@ import admin_control  # noqa: E402
 from admin_control import (  # noqa: E402
     CONFIG_VALIDATE_MAX_BYTES,
     LOG_TAIL_BYTES,
-    _classify_sitaware_hq_nvg_health,
     _validate_router_config,
     _sign_csr,
     _tail_lines,
 )
-
-
-def nvg_health(
-    *,
-    successful: int = 0,
-    unauthorized: int = 0,
-    age: float | None = None,
-    last_success: str | None = None,
-    last_unauthorized: str | None = None,
-) -> dict:
-    return {
-        "status": "ok",
-        "tracks": 603,
-        "feed_requests": {
-            "successful_requests": successful,
-            "unauthorized_requests": unauthorized,
-            "last_successful_request": last_success,
-            "last_unauthorized_request": last_unauthorized,
-            "seconds_since_last_success": age,
-        },
-    }
-
-
-def test_sitaware_hq_nvg_health_waits_for_first_client_pull():
-    status, details = _classify_sitaware_hq_nvg_health(nvg_health())
-
-    assert status == "waiting-for-client"
-    assert details["tracks"] == 603
-    assert details["successful_requests"] == 0
-
-
-def test_sitaware_hq_nvg_health_reports_latest_auth_failure():
-    status, details = _classify_sitaware_hq_nvg_health(
-        nvg_health(
-            successful=2,
-            unauthorized=1,
-            age=75.0,
-            last_success="2026-07-21T05:00:00Z",
-            last_unauthorized="2026-07-21T05:01:00Z",
-        )
-    )
-
-    assert status == "auth-failed"
-    assert details["unauthorized_requests"] == 1
-
-
-def test_sitaware_hq_nvg_health_reports_connected_and_stale_clients():
-    connected, _ = _classify_sitaware_hq_nvg_health(
-        nvg_health(successful=1, age=10.0, last_success="2026-07-21T05:00:00Z")
-    )
-    stale, _ = _classify_sitaware_hq_nvg_health(
-        nvg_health(successful=1, age=61.0, last_success="2026-07-21T05:00:00Z")
-    )
-
-    assert connected == "client-connected"
-    assert stale == "client-stale"
-
-
-def test_sitaware_hq_nvg_health_rejects_malformed_details():
-    status, details = _classify_sitaware_hq_nvg_health(
-        {"status": "ok", "tracks": "many", "feed_requests": {}}
-    )
-
-    assert status == "health-unavailable"
-    assert details == {}
 
 
 def test_log_tail_does_not_return_the_whole_file(tmp_path):

@@ -638,6 +638,7 @@ async def _publish_loop(session: "zenoh.Session"):
                 listen_to(session, fleet_inventory.edge_targets(), listening)
                 fact = await _own_fact(session)
                 _record_own_fact(fact)
+                await asyncio.get_running_loop().run_in_executor(None, c2_nodes)      # a rate needs an earlier look, also with no browser open
                 if fact.get("trust_chain") is not None:
                     signature = sign_payload(fact, _POLICY_KEY.read_bytes(), purpose="topology")
                     payload = json.dumps(

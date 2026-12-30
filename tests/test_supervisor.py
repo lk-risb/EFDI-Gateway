@@ -106,6 +106,14 @@ def test_a_dead_helper_service_is_started_again(gateway, name):
     assert gateway.started == [name]
 
 
+def test_a_dead_listen_only_feed_is_started_again(gateway, monkeypatch):
+    """It has a port and no address to connect to: start.sh starts it, so it is set up."""
+    monkeypatch.setattr(services, "_read_env", lambda: {"NFFI_LAYER_PORT": "4100"})
+    gateway.dead("nffi_layer")
+    supervisor.sweep({}, False, False, False)
+    assert gateway.started == ["nffi_layer"]
+
+
 def test_the_supervisor_leaves_the_router_the_agent_and_itself_alone():
     assert set(services.SERVICE_NAMES) - set(supervisor.supervisable()) == {"zenoh", "admin-control", "supervisor"}
 
