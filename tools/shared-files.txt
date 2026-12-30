@@ -38,6 +38,7 @@ tests/test_sapient_fallback.py
 tests/test_track_hook.py
 scripts/run_c2.py
 tests/test_run_c2.py
+tests/test_c2_connections.py
 scripts/tak-credentials.sh
 c2.env.example
 scripts/_netbird.sh
