@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -101,3 +102,41 @@ def test_relay_suppresses_immediate_reflection():
         recent=recent,
     ) is None
     assert len(session.puts) == 1
+
+
+def test_the_whole_relay_says_what_passed_and_what_it_refused(monkeypatch, capsys):
+    """Run whole: a reflection is not counted, a wrong frame is refused with its reason, a frame of an edge that another gateway decodes is left alone."""
+    from protocols.vendors.random import edge_roots, feed_lease
+    own, held, handlers = _Session(), [], {}
+    own.close = lambda: None
+    monkeypatch.setattr(bridge, "open_session", lambda *_, **__: own)
+    monkeypatch.setattr(bridge, "UPSTREAM_ENDPOINT", "tcp/router.example:7448")
+    monkeypatch.setattr(bridge, "UPSTREAM_ROOTS", ["xx/edge"])
+    monkeypatch.setattr(bridge, "LOCAL_ROOT", "yy/own")
+    monkeypatch.setattr(bridge, "subscribe", lambda _session, key, handler: handlers.setdefault(key, handler))
+    monkeypatch.setattr(feed_lease, "Leases", lambda *_, **__: types.SimpleNamespace(holding=lambda root: root in held))
+
+    class Follower:
+        def __init__(self, open_one, *, always, never):
+            self.roots, self.undeclare = always, lambda: None
+            for root in always:
+                open_one(root)
+
+        def run(self):
+            handler = handlers["xx/edge/raw/asterix/*"]
+            handler(_Sample("xx/edge/raw/asterix/cat34", _frame(34)))
+            held.append("xx/edge")
+            for name, frame in (("cat48", _frame(48)), ("cat48", _frame(48)), ("cat34", _frame(48)), ("cat999", b"x")):
+                handler(_Sample("xx/edge/raw/asterix/" + name, frame))
+            for number in range(999):
+                handler(_Sample("xx/edge/raw/asterix/cat62", _frame(62, number.to_bytes(2, "big"))))
+            raise KeyboardInterrupt
+    monkeypatch.setattr(edge_roots, "Follower", Follower)
+    default = bridge.relay_sample.__kwdefaults__["local_root"]             # fixed when the module loads
+    bridge.run()
+    assert [key for key, *_ in own.puts[:2]] == [default + "/raw/asterix/cat48", default + "/raw/asterix/cat62"] and len(own.puts) == 1000
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("ASTERIX upstream") or "stopped" in line]
+    assert lines[0] == "ASTERIX upstream relay: 1 frame(s), latest " + default + "/raw/asterix/cat48"
+    assert lines[1].startswith("ASTERIX upstream frame rejected on xx/edge/raw/asterix/cat34: ") and "contains CAT-48" in lines[1]
+    assert lines[2].startswith("ASTERIX upstream frame rejected on xx/edge/raw/asterix/cat999: ")
+    assert lines[3:] == ["ASTERIX upstream relay: 1000 frame(s), latest " + default + "/raw/asterix/cat62", "ASTERIX Zenoh ingress stopped: 1000 relayed, 2 rejected"]

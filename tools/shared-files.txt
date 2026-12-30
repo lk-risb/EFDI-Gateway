@@ -3,6 +3,7 @@
 # scripts/{run_c2.py,tak-credentials.sh} and c2.env.example -> c2/. Change one of them => change all, in the same pass.
 # transformer/ is not listed: it is a git submodule, and each repository links the version it was tested with.
 compose/bridges/vendors/asterix/asterix_bridge.py
+compose/bridges/vendors/random/raw_relay.py
 compose/control/http_json.py
 compose/control/supervisor.py
 compose/control/log_size.py
